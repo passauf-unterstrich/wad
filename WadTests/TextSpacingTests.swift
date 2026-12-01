@@ -545,3 +545,83 @@ final class TextSpacingTests: XCTestCase {
         XCTAssertEqual(spoken.pieces.map { $0.map(SpokenPunctuation.apply) }, ["Das war gut.", " Dann gingen wir."])
     }
 }
+
+/// Was Whisper im Meeting erfindet, kommt raus. Was jemand gesagt hat, bleibt.
+final class MeetingCleanupTests: XCTestCase {
+    func testRemovesSubtitleCredits() {
+        XCTAssertEqual(MeetingCleanup.cleaned("Gut, dann machen wir das so. Untertitel im Auftrag des ZDF für funk, 2017"),
+                       "Gut, dann machen wir das so.")
+        XCTAssertEqual(MeetingCleanup.cleaned("Untertitelung des ZDF, 2020"), "")
+        XCTAssertEqual(MeetingCleanup.cleaned("Thanks for watching!"), "")
+        XCTAssertEqual(MeetingCleanup.cleaned("ご視聴ありがとうございました"), "")
+    }
+
+    func testKeepsOrdinaryThanksAndTalkAboutSubtitles() {
+        let text = "Vielen Dank. Die Untertitel für das Video machen wir nächste Woche."
+        XCTAssertEqual(MeetingCleanup.cleaned(text), text)
+    }
+
+    func testCollapsesALoop() {
+        XCTAssertEqual(MeetingCleanup.cleaned("Und dann und dann und dann und dann und dann haben wir es."),
+                       "Und dann haben wir es.")
+        XCTAssertEqual(MeetingCleanup.cleaned("Okay. Okay. Okay. Okay. Okay."), "Okay.")
+    }
+
+    func testKeepsShortRepetitions() {
+        let text = "Ja, ja, ja. Das ist sehr, sehr wichtig."
+        XCTAssertEqual(MeetingCleanup.cleaned(text), text)
+    }
+
+    func testMeetingSessionCleansAndUsesThoroughRecognition() {
+        let audio = AudioBuffer(maxDuration: 60)
+        let transcriber = FakeTranscriber()
+        transcriber.texts = ["Wir fangen an. Untertitel im Auftrag des ZDF, 2019"]
+        let session = DictationSession(audio: audio, transcriber: transcriber, language: "de", isMeeting: true)
+        let samples = [Float](repeating: 0.5, count: Int(5 * AudioBuffer.sampleRate))
+        samples.withUnsafeBufferPointer { audio.append($0) }
+        XCTAssertEqual(session.transcribeRemainder(), "[00:00] Wir fangen an.")
+        XCTAssertEqual(transcriber.thoroughFlags, [true])
+        XCTAssertEqual(transcriber.thresholds.compactMap { $0 }, [ChunkPlanner.Profile.meeting.speechThreshold!])
+    }
+
+    func testMeetingAlwaysHasParagraphsAndNeverSpokenPunctuation() {
+        let audio = AudioBuffer(maxDuration: 60)
+        let transcriber = FakeTranscriber()
+        transcriber.texts = ["Erster Satz. Zweiter Satz.", "Dritter Satz."]
+        let session = DictationSession(audio: audio, transcriber: transcriber, language: "de",
+                                       autoParagraphs: false, spokenPunctuation: true, isMeeting: true)
+        let speech = [Float](repeating: 0.5, count: Int(5 * AudioBuffer.sampleRate))
+        let pause = [Float](repeating: 0, count: Int(3 * AudioBuffer.sampleRate))
+        for part in [speech, pause, speech] { part.withUnsafeBufferPointer { audio.append($0) } }
+        XCTAssertEqual(session.transcribeRemainder(), "[00:00] Erster Satz. Zweiter Satz.\n\n[00:08] Dritter Satz.",
+                       "Absatz an der langen Pause, Schlusspunkt von Wad, obwohl „Satzzeichen ansagen“ an ist")
+    }
+
+    func testStampsFormatLikeAClock() {
+        XCTAssertEqual(MeetingText.stamp(0), "[00:00]")
+        XCTAssertEqual(MeetingText.stamp(135.9), "[02:15]")
+        XCTAssertEqual(MeetingText.stamp(3735), "[1:02:15]")
+    }
+
+    func testEveryParagraphOfAMeetingStartsWithItsTime() {
+        let audio = AudioBuffer(maxDuration: 60)
+        let transcriber = FakeTranscriber()
+        transcriber.texts = ["Erster Satz. Zweiter Satz.", "Dritter Satz."]
+        let session = DictationSession(audio: audio, transcriber: transcriber, language: "de", isMeeting: true)
+        let silence = [Float](repeating: 0, count: Int(2 * AudioBuffer.sampleRate))
+        let speech = [Float](repeating: 0.5, count: Int(5 * AudioBuffer.sampleRate))
+        let pause = [Float](repeating: 0, count: Int(3 * AudioBuffer.sampleRate))
+        for part in [silence, speech, pause, speech] { part.withUnsafeBufferPointer { audio.append($0) } }
+        XCTAssertEqual(session.transcribeRemainder(), "[00:02] Erster Satz. Zweiter Satz.\n\n[00:10] Dritter Satz.")
+    }
+
+    func testHeaderShowsDateTimesAndDuration() {
+        L10n.shared.language = .de
+        let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 11, minute: 0))!
+        let locale = Locale(identifier: "de")
+        XCTAssertEqual(MeetingText.header(start: start, locale: locale), "# Meeting – 1. Dez. 2026, 11:00")
+        XCTAssertEqual(MeetingText.header(start: start, end: start.addingTimeInterval(47 * 60), locale: locale),
+                       "# Meeting – 1. Dez. 2026, 11:00–11:47 (47 Min.)")
+    }
+}
+

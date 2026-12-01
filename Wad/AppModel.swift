@@ -25,7 +25,9 @@ final class AppModel: ObservableObject {
     @Published var isEnabled = true {
         didSet {
             guard !isEnabled else { return }
-            dictation.cancel(reason: "Diktieren ausgeschaltet")
+            // Freies Diktieren und Meeting schreiben ins Fenster: Das Schließen beendet sie sauber, und ihr Text
+            // bleibt erhalten. Nur eine gehaltene Aufnahme wird verworfen, wie bisher.
+            if !dictation.isHandsFree { dictation.cancel(reason: "Diktieren ausgeschaltet") }
             preview.close()
         }
     }
@@ -84,13 +86,15 @@ final class AppModel: ObservableObject {
         didSet { updateLoginItem() }
     }
     /// Höchstdauer fürs freie Diktieren in Minuten, gemerkt wie die anderen Schalter.
+    /// `meetingChoice` heißt: Freies Diktieren startet ein Meeting, dessen Dauer Wad jedes Mal erfragt.
     @Published var handsFreeMinutes = UserDefaults.standard.object(forKey: AppModel.handsFreeKey) as? Int ?? 5 {
         didSet {
             UserDefaults.standard.set(handsFreeMinutes, forKey: Self.handsFreeKey)
-            dictation.handsFreeLimit = TimeInterval(handsFreeMinutes * 60)
+            applyHandsFreeLimit()
         }
     }
     private static let handsFreeKey = "Höchstdauer freies Diktieren"
+    static let meetingChoice = 0
     /// Ob die beiden Verläufe mitschreiben (SPEC 1.6). Ausschalten leert den Verlauf sofort.
     /// Gemerkt wie die anderen Schalter, Standard an.
     @Published var keepsDictations = UserDefaults.standard.object(forKey: AppModel.keepsDictationsKey) as? Bool ?? true {
@@ -109,6 +113,7 @@ final class AppModel: ObservableObject {
     private static let keepsClipboardKey = "Zwischenablage mitschreiben"
     @Published private(set) var dictationState = DictationController.State.idle
     @Published private(set) var isHandsFreeRecording = false
+    @Published private(set) var isMeetingRecording = false
     @Published private(set) var hasMicrophone = Permissions.hasMicrophone
     @Published private(set) var hasAccessibility = Permissions.hasAccessibility
     /// Ob das Sprachmodell bereitsteht. `nil`, solange es noch lädt.
@@ -162,6 +167,16 @@ final class AppModel: ObservableObject {
     /// Der Einfügemodus der laufenden oder zuletzt begonnenen Aufnahme. Ein Wechsel im Menü
     /// während eines Diktats ändert so nicht mittendrin, wohin dessen Text geht.
     private var deliveryMode = InsertMode.whileDictating
+    /// Die Nummer des laufenden oder zuletzt begonnenen Meetings. Sein Text wird anders aufbereitet, auch wenn
+    /// sein Rest noch umgewandelt wird, während schon das nächste Diktat läuft.
+    private var meetingDictation: Int?
+    /// Beginn und Ende des Meetings für seine Kopfzeile, und die Kopfzeile, wie sie zu Beginn auf den Zettel kam.
+    /// Am Ende bekommt sie Endzeit und Dauer dazu.
+    private var meetingStart: Date?
+    private var meetingEnd: Date?
+    private var meetingHeader: String?
+    /// „Wad beenden“ während eines Meetings: erst das Meeting sauber beenden, dann Wad.
+    private var quitsWhenIdle = false
 
     init() {
         let lastSeen = UserDefaults.standard.string(forKey: Self.lastSeenKey).flatMap(AppVersion.init)
@@ -184,15 +199,30 @@ final class AppModel: ObservableObject {
                 // `isHandsFree` steht schon fest, bevor der Zustand auf „Aufnahme“ wechselt.
                 // Wer gerade im Vorschau-Fenster schreibt, diktiert auch dort hinein, nicht in eine andere App.
                 deliveryMode = dictation.isHandsFree || preview.isFocused ? .clipboardPreview : insertMode
-                if deliveryMode == .clipboardPreview { preview.begin(dictation: dictation.dictationNumber) }
+                if dictation.isMeeting {
+                    meetingDictation = dictation.dictationNumber
+                    meetingStart = Date()
+                    meetingEnd = nil
+                    meetingHeader = nil
+                }
+                if deliveryMode == .clipboardPreview {
+                    preview.begin(dictation: dictation.dictationNumber,
+                                  meeting: dictation.isMeeting ? dictation.deadline : nil,
+                                  twoPeople: dictation.isTwoPersonMeeting)
+                }
             }
+            if state != .recording, isMeetingRecording { meetingEnd = Date() }
             preview.isRecording = state == .recording && deliveryMode == .clipboardPreview
             if state == .idle { preview.settle() }
             dictationState = state
-            isHandsFreeRecording = state == .recording && dictation.isHandsFree
+            isHandsFreeRecording = state == .recording && dictation.isHandsFree && !dictation.isMeeting
+            isMeetingRecording = state == .recording && dictation.isMeeting
             keepAwake(state == .recording)
+            if state == .idle, quitsWhenIdle { NSApplication.shared.terminate(nil) }
         }
-        dictation.handsFreeLimit = TimeInterval(handsFreeMinutes * 60)
+        applyHandsFreeLimit()
+        dictation.onMeetingRequest = { [weak self] in self?.requestMeeting() }
+        dictation.onSpeakerKey = { [weak self] isDown in self?.preview.showSpeaker(isUser: isDown) }
         applyInsertMode()
         dictation.language = language == "auto" ? nil : language
         dictation.autoParagraphs = autoParagraphs
@@ -221,16 +251,24 @@ final class AppModel: ObservableObject {
                               at: ProcessInfo.processInfo.systemUptime)
                 }
             } else {
-                preview.append(styled(text), dictation: number)
+                preview.append(withMeetingHeader(styled(text, dictation: number), dictation: number), dictation: number)
             }
         }
         dictation.onDraft = { [weak self] draft, number in
             guard let self else { return }
-            preview.showDraft(styled(draft), dictation: number)
+            preview.showDraft(styled(draft, dictation: number), dictation: number)
         }
         dictation.onDictationFinished = { [weak self] text, isDelivered, number in
             guard let self else { return }
-            let text = styled(text)
+            var text = styled(text, dictation: number)
+            if number == meetingDictation, let open = meetingHeader, let start = meetingStart {
+                // Jetzt steht fest, wann das Meeting endete: Die Kopfzeile auf dem Zettel bekommt Endzeit und Dauer,
+                // noch bevor der Zettel in die Zwischenablage kommt.
+                let header = MeetingText.header(start: start, end: meetingEnd ?? Date(), locale: L10n.shared.locale)
+                preview.replace(open, with: header)
+                text = header + MeetingText.paragraphBreak + text
+                meetingHeader = nil
+            }
             guard deliveryMode == .clipboardPreview else {
                 if keepsDictations { dictations.add(text) }
                 if isDelivered && !deliveryMode.pastes { keepInClipboard(text) }
@@ -271,6 +309,12 @@ final class AppModel: ObservableObject {
             self?.show(notice: text)
             NSSound(named: "Basso")?.play()
         }
+        // Ein Meeting endet bald: ein heller Ton statt des Fehlertons, der Hinweis oben im Menü,
+        // und das Vorschau-Fenster zeigt ab jetzt die Restzeit in Orange.
+        dictation.onTimeWarning = { [weak self] minutes in
+            self?.show(notice: L10n.t(minutes == 1 ? "notice.meetingLastMinute" : "notice.meetingMinutesLeft", minutes))
+            NSSound(named: "Glass")?.play()
+        }
         recorder.onMicrophoneLost = { [weak self] in
             self?.dictation.stopUnexpectedly(reason: L10n.t("reason.microphoneLost"))
         }
@@ -306,7 +350,11 @@ final class AppModel: ObservableObject {
         updates.start()
         // ⌥⇧-Kürzel lösen auch mit der rechten Option-Taste aus. Eine dabei gestartete Aufnahme
         // ist ein Versehen und wird verworfen, ohne etwas einzufügen (SPEC 1.8).
-        windowManager.willPerform = { [weak self] in self?.dictation.cancel(reason: "Fenster-Kürzel") }
+        // Freies Diktieren und Meetings hängen nicht an der Taste und laufen deshalb weiter.
+        windowManager.willPerform = { [weak self] in
+            guard let self, !dictation.isHandsFree else { return }
+            dictation.cancel(reason: "Fenster-Kürzel")
+        }
 
         observers = SystemEvents.observeInterruptions { [weak self] reason in
             self?.dictation.stopUnexpectedly(reason: reason, insert: false)
@@ -349,10 +397,22 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Das erste Stück eines Meetings bekommt die Kopfzeile davor. Auf einem Zettel, auf dem schon etwas steht,
+    /// mit einer Leerzeile Abstand.
+    private func withMeetingHeader(_ text: String, dictation number: Int) -> String {
+        guard number == meetingDictation, meetingHeader == nil, let start = meetingStart else { return text }
+        let header = MeetingText.header(start: start, locale: L10n.shared.locale)
+        meetingHeader = header
+        let gap = preview.pageText.isEmpty ? "" : MeetingText.paragraphBreak
+        return gap + header + MeetingText.paragraphBreak + text
+    }
+
     /// Erst die Vokabeln, dann angesagte Satzzeichen, dann die Kleinschreibung: So gewinnt die Kleinschreibung immer.
-    private func styled(_ text: String) -> String {
+    /// Im Meeting sagt niemand Satzzeichen an. Ein „Komma“ im Gespräch bleibt dort ein Wort.
+    private func styled(_ text: String, dictation number: Int? = nil) -> String {
         var corrected = vocabulary.vocabulary.apply(to: text)
-        if convertsSpokenPunctuation { corrected = SpokenPunctuation.apply(to: corrected) }
+        let isMeeting = number != nil && number == meetingDictation
+        if convertsSpokenPunctuation, !isMeeting { corrected = SpokenPunctuation.apply(to: corrected) }
         return isLowercase ? TextSpacing.lowercased(corrected) : corrected
     }
 
@@ -507,6 +567,12 @@ final class AppModel: ObservableObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    private func applyHandsFreeLimit() {
+        dictation.handsFreeStartsMeeting = handsFreeMinutes == Self.meetingChoice
+        let minutes = handsFreeMinutes > 0 ? handsFreeMinutes : 5
+        dictation.handsFreeLimit = TimeInterval(min(minutes * 60, Int(DictationController.maxDuration)))
+    }
+
     private func applyInsertMode() {
         dictation.mode = insertMode.isLive ? .live : .atEnd
         dictation.deliversDrafts = insertMode == .clipboardPreview
@@ -560,18 +626,65 @@ final class AppModel: ObservableObject {
     }
 
     /// Knopf „Diktat fortsetzen“ im Vorschau-Fenster: freies Diktieren, das ans Ende des Zettels schreibt.
+    /// Nach einem Meeting geht es als Meeting weiter.
     private func continueInPreview() {
         guard dictationState != .recording, canStartRecording() else { return }
         preview.appendsAtEnd = true
-        dictation.startHandsFree()
+        if preview.isMeetingPage { requestMeeting(appendsAtEnd: true) } else { dictation.startHandsFree() }
         preview.appendsAtEnd = false
+    }
+
+    /// Menü: Meeting mitschreiben oder beenden.
+    func toggleMeeting() {
+        if isMeetingRecording {
+            dictation.stopRecording(reason: "Meeting beendet")
+        } else {
+            requestMeeting()
+        }
+    }
+
+    /// Fragt, wie lange das Meeting höchstens dauert, und startet es dann. Jedes Mal neu und ab Werk eine Stunde,
+    /// nie ein gemerkter Wert: Stunden nimmt Wad nur auf, wenn man sie für genau dieses Meeting gewählt hat.
+    /// Erst nachdem das Menü zu ist, damit die Frage nicht hinter ihm hängt.
+    private func requestMeeting(appendsAtEnd: Bool = false) {
+        guard dictationState != .recording, canStartRecording() else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let choice = MeetingDurationDialog.ask(), dictationState != .recording else { return }
+            preview.appendsAtEnd = appendsAtEnd
+            dictation.startMeeting(duration: choice.hours * 3600, twoPeople: choice.twoPeople)
+            preview.appendsAtEnd = false
+        }
+    }
+
+    /// Menü „Wad beenden“. Läuft ein Meeting, fragt Wad erst nach: Beenden würfe sonst alles weg, was noch
+    /// nicht umgewandelt ist. Bestätigt, wird das Meeting zu Ende umgewandelt, der Text liegt in der
+    /// Zwischenablage, und erst dann beendet sich Wad. Wird gerade noch ein Rest umgewandelt, wartet Wad
+    /// darauf, aber höchstens eine Minute.
+    func quit() {
+        if dictationState == .processing { return quitWhenIdle() }
+        guard isMeetingRecording else { return NSApplication.shared.terminate(nil) }
+        let alert = NSAlert()
+        alert.messageText = L10n.t("quit.meeting.title")
+        alert.informativeText = L10n.t("quit.meeting.text")
+        alert.addButton(withTitle: L10n.t("quit.meeting.confirm"))
+        alert.addButton(withTitle: L10n.t("common.cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn, isMeetingRecording else { return }
+        dictation.stopRecording(reason: "Wad wird beendet")
+        quitWhenIdle()
+    }
+
+    private func quitWhenIdle() {
+        quitsWhenIdle = true
+        if dictationState == .idle { return NSApplication.shared.terminate(nil) }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in NSApplication.shared.terminate(nil) }
     }
 
     /// Menü: freies Diktieren starten oder beenden.
     func toggleHandsFree() {
         if isHandsFreeRecording {
             dictation.stopHandsFree()
-        } else if canStartRecording() {
+        } else if dictationState != .recording, canStartRecording() {
             dictation.startHandsFree()
         }
     }
@@ -640,4 +753,80 @@ struct PasteMark {
     let character: Character
     let app: pid_t?
     let at: TimeInterval
+}
+
+/// Die Frage vor jedem Meeting: Wie lange dauert es ungefähr? In halben Stunden, ab einer halben Stunde, nach oben
+/// offen. Wer zehn Stunden wählt, bekommt zehn Stunden, aber eben nur für dieses eine Meeting.
+enum MeetingDurationDialog {
+    static let defaultHours = 1.0
+
+    /// Die gewählte Dauer in Stunden und ob zu zweit, `nil` bei „Abbrechen“. Beides ist jedes Mal neu
+    /// voreingestellt: eine Stunde, ein Sprecher.
+    static func ask() -> (hours: Double, twoPeople: Bool)? {
+        let alert = NSAlert()
+        alert.messageText = L10n.t("meeting.duration.title")
+        alert.informativeText = L10n.t("meeting.duration.text")
+        alert.addButton(withTitle: L10n.t("meeting.duration.start"))
+        alert.addButton(withTitle: L10n.t("common.cancel"))
+
+        let formatter = NumberFormatter()
+        formatter.locale = L10n.shared.locale
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 1
+        formatter.minimum = NSNumber(value: DictationController.shortestMeeting / 3600)
+        let field = NSTextField()
+        field.formatter = formatter
+        field.alignment = .right
+        field.doubleValue = defaultHours
+        field.widthAnchor.constraint(equalToConstant: 56).isActive = true
+        let stepper = HoursStepper(field: field)
+        let unit = NSTextField(labelWithString: L10n.t("meeting.duration.hours"))
+        let row = NSStackView(views: [field, stepper, unit])
+        row.spacing = 6
+        let twoPeople = NSButton(checkboxWithTitle: L10n.t("meeting.twoPeople"), target: nil, action: nil)
+        twoPeople.state = .off
+        let hint = NSTextField(wrappingLabelWithString: L10n.t("meeting.twoPeople.hint"))
+        hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        hint.textColor = .secondaryLabelColor
+        hint.preferredMaxLayoutWidth = 260
+        let column = NSStackView(views: [row, twoPeople, hint])
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = 8
+        column.setCustomSpacing(2, after: twoPeople)
+        column.frame = NSRect(x: 0, y: 0, width: 260, height: column.fittingSize.height)
+        alert.accessoryView = column
+        alert.window.initialFirstResponder = field
+
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        // Unlesbare Eingabe: lieber die Voreinstellung als gar nichts oder etwas Unerwartetes.
+        let hours = field.doubleValue
+        return (hours > 0 ? max(hours, DictationController.shortestMeeting / 3600) : defaultHours, twoPeople.state == .on)
+    }
+
+    /// Pfeile neben dem Feld, in halben Stunden.
+    private final class HoursStepper: NSStepper {
+        private weak var field: NSTextField?
+
+        init(field: NSTextField) {
+            self.field = field
+            super.init(frame: .zero)
+            minValue = DictationController.shortestMeeting / 3600
+            maxValue = 999
+            increment = 0.5
+            valueWraps = false
+            doubleValue = field.doubleValue
+            target = self
+            action = #selector(stepped)
+            NotificationCenter.default.addObserver(self, selector: #selector(typed),
+                                                   name: NSControl.textDidChangeNotification, object: field)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        @objc private func stepped() { field?.doubleValue = doubleValue }
+        @objc private func typed() { if let field, field.doubleValue > 0 { doubleValue = field.doubleValue } }
+    }
 }

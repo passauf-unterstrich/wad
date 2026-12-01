@@ -7,9 +7,10 @@ import Foundation
 
 /// Alles, was der Automat vom Mikrofon braucht. In Tests steht hier eine Attrappe.
 protocol AudioCapture: AnyObject {
-    /// Startet das Mikrofon und gibt den Puffer zurück, in den es schreibt.
+    /// Startet das Mikrofon und gibt den Puffer zurück, in den es schreibt. Er nimmt höchstens `maxDuration`
+    /// an und hält höchstens `window` auf einmal im Speicher (`nil`: alles).
     /// `onAudio` meldet von einem beliebigen Thread, dass neue Samples angekommen sind.
-    func start(onAudio: @escaping () -> Void) throws -> AudioBuffer
+    func start(maxDuration: TimeInterval, window: TimeInterval?, onAudio: @escaping () -> Void) throws -> AudioBuffer
     /// Schaltet das Mikrofon vollständig ab.
     func stop()
 }
@@ -28,6 +29,14 @@ final class DictationController {
 
     /// Harte Obergrenze einer Aufnahme. Bewusst eine feste Konstante, keine Einstellung.
     static let maxDuration: TimeInterval = 10 * 60
+    /// Ein Meeting hat keine feste Obergrenze: Wer eines startet, wählt jedes Mal selbst, wie lange es höchstens
+    /// läuft. So nimmt Wad nie von sich aus Stunden auf, nur nach dieser ausdrücklichen Wahl.
+    static let shortestMeeting: TimeInterval = 30 * 60
+    /// So lange vor dem Ende eines Meetings warnt Wad: bei noch zehn Minuten und in der letzten Minute.
+    static let meetingWarnings: [TimeInterval] = [10 * 60, 60]
+    /// So viel Ton hält ein Meeting höchstens im Speicher. Umgewandeltes wird laufend freigegeben, also liegt
+    /// normalerweise weniger als eine Minute darin. Erst wenn die Umwandlung 20 Minuten hinterherhinkt, ist es voll.
+    static let meetingWindow: TimeInterval = 20 * 60
     /// Kürzere Tipper gelten als versehentlich: nichts wird umgewandelt, nichts eingefügt.
     static let minDuration: TimeInterval = 0.3
     /// Takt der Gegenprüfung, ob die Taste wirklich noch gehalten wird: fünfmal pro Sekunde.
@@ -53,13 +62,32 @@ final class DictationController {
     var deliversDrafts = false
     /// Abstand der Probeläufe für den vorläufigen Text, in Sekunden neuen Tons.
     static let draftInterval = 1.5
+    /// Im Meeting seltener: Niemand wartet dort auf jedes Wort, und über Stunden schont das Akku und Lüfter.
+    /// Die Rechenzeit gehört dem gründlicheren fertigen Text.
+    static let meetingDraftInterval = 5.0
     /// Zählt die Aufnahmen. Jede Rückmeldung nennt die Nummer ihres Diktats, denn das vorige kann
     /// noch fertig werden, während schon das nächste aufgenommen wird.
     private(set) var dictationNumber = 0
     /// Höchstdauer beim freien Diktieren über das Menü. Einstellbar, nie länger als `maxDuration`.
     var handsFreeLimit: TimeInterval = 5 * 60
-    /// Läuft gerade eine frei gestartete Aufnahme, die nicht an der gehaltenen Taste hängt?
+    /// Läuft gerade eine frei gestartete Aufnahme, die nicht an der gehaltenen Taste hängt? Auch ein Meeting ist eine.
     private(set) var isHandsFree = false
+    /// Läuft gerade ein Meeting? Ein Meeting ist freies Diktieren mit gewählter Höchstdauer, Warnungen und
+    /// einer Umwandlung, die auf Qualität statt Tempo achtet. Die Taste beendet es nicht.
+    private(set) var isMeeting = false
+    /// Höchstdauer „Meeting“ gewählt: Freies Diktieren, auch per Doppeltipp, startet nicht selbst, sondern
+    /// bittet über `onMeetingRequest` darum, die Dauer zu erfragen und dann ein Meeting zu starten.
+    var handsFreeStartsMeeting = false
+    var onMeetingRequest: (() -> Void)?
+    /// Die gewählte Höchstdauer des laufenden Meetings.
+    private var meetingLimit: TimeInterval = 0
+    /// Meeting zu zweit: Hier merkt sich Wad, wann die Taste gehalten wird. `nil` bei einem einzigen Sprecher.
+    private var speakers: SpeakerTrack?
+    /// Zu zweit: Die Taste ist gerade gedrückt (`true`) oder losgelassen. Fürs Vorschau-Fenster.
+    var onSpeakerKey: ((_ isDown: Bool) -> Void)?
+    var isTwoPersonMeeting: Bool { speakers != nil }
+    /// Wann die laufende Aufnahme begann und wann sie spätestens endet. Für die Uhr im Vorschau-Fenster.
+    private(set) var deadline: (start: Date, end: Date)?
     /// Liefert zu Beginn jedes Diktats den Vokabel-Hinweis fürs Modell.
     var vocabularyHint: () -> String? = { nil }
     private(set) var state: State = .idle {
@@ -75,6 +103,8 @@ final class DictationController {
     var onDictationFinished: ((_ text: String, _ isDelivered: Bool, _ dictation: Int) -> Void)?
     /// Ein kurzer, verständlicher Hinweis, wenn eine Aufnahme anders endete als gewollt.
     var onNotice: ((String) -> Void)?
+    /// Ein Meeting endet bald. Gemeldet wird die Restzeit in ganzen Minuten, aufgerundet: 10, dann 1.
+    var onTimeWarning: ((_ minutesLeft: Int) -> Void)?
     /// Sagt im Hinweis, wo ein nicht eingefügtes Diktat geblieben ist. Ist „Letzte Diktate“ aus, bleibt es nirgends.
     var undeliveredNote: () -> String = { L10n.t("notice.undelivered.kept") }
 
@@ -94,6 +124,9 @@ final class DictationController {
     private var nextLiveCheck = 0
     private var isLiveCheckPending = false
     private var keyUpChecks = 0
+    private var draftInterval = DictationController.draftInterval
+    /// Die Warnungen dieser Aufnahme, die noch ausstehen, in Sekunden vor dem Ende.
+    private var pendingWarnings: [TimeInterval] = []
     /// Wann zuletzt ein Tipp losgelassen wurde, der als erste Hälfte eines Doppeltipps zählen kann.
     private var lastTapEnd: Date?
     /// Wann zuletzt ein freies Diktat endete, egal wodurch.
@@ -123,6 +156,18 @@ final class DictationController {
     /// - Parameter isAlone: Seit dem letzten Loslassen wurde keine andere Taste gedrückt und keine
     ///   andere Sondertaste gehalten. Nur dann kann dieser Druck die zweite Hälfte eines Doppeltipps sein.
     func keyPressed(isAlone: Bool = false) {
+        // Im Meeting tippt man nebenher Notizen, und auf deutschen Tastaturen braucht schon das @ die Option-Taste.
+        // Ein Meeting endet deshalb nie über die Taste, nur über Menü, Fenster oder die Höchstdauer.
+        // Zu zweit markiert die gehaltene Taste nur, wer spricht.
+        if isMeeting {
+            if let speakers, let session {
+                speakers.pressed(at: session.audio.count)
+                onSpeakerKey?(true)
+            } else {
+                log.notice("Taste im Meeting übergangen")
+            }
+            return
+        }
         // Beim freien Diktieren beendet ein kurzer Druck auf die Taste die Aufnahme,
         // aber erst nach einer halben Sekunde, damit ein dritter Tipp sie nicht gleich wieder stoppt.
         if isHandsFree {
@@ -146,7 +191,7 @@ final class DictationController {
         if isAlone, state != .recording, let tapEnd, now().timeIntervalSince(tapEnd) < Self.doubleTapWindow,
            handsFreeEndedAt.map({ now().timeIntervalSince($0) >= Self.doubleTapPause }) ?? true {
             log.notice("Doppeltipp: freies Diktieren")
-            startRecording(handsFree: true)
+            if handsFreeStartsMeeting { onMeetingRequest?() } else { startRecording(handsFree: true) }
             return
         }
         startRecording(handsFree: false)
@@ -154,7 +199,16 @@ final class DictationController {
 
     /// Freies Diktieren über das Menü: nimmt auf, bis „Freies Diktieren stoppen“, die Taste oder die Höchstdauer es beendet.
     func startHandsFree() {
-        startRecording(handsFree: true)
+        if handsFreeStartsMeeting { onMeetingRequest?() } else { startRecording(handsFree: true) }
+    }
+
+    /// Meeting: wie freies Diktieren, aber auf Qualität getrimmt und höchstens so lange, wie beim Start gewählt.
+    /// - Parameter twoPeople: Zu zweit: Die gehaltene rechte Option-Taste markiert, wann man selbst spricht.
+    func startMeeting(duration: TimeInterval, twoPeople: Bool = false) {
+        guard state != .recording else { return }
+        meetingLimit = max(duration, Self.shortestMeeting)
+        speakers = twoPeople ? SpeakerTrack() : nil
+        startRecording(handsFree: true, meeting: true)
     }
 
     /// Beendet jede laufende Aufnahme, gehalten oder frei, wie ein gewolltes Ende: Der Rest wird umgewandelt.
@@ -170,11 +224,12 @@ final class DictationController {
 
     /// Eine neue Aufnahme darf auch starten, während die vorige noch umgewandelt wird. Die
     /// Warteschlange arbeitet der Reihe nach, also kommt der ältere Text immer zuerst an.
-    private func startRecording(handsFree: Bool) {
+    private func startRecording(handsFree: Bool, meeting: Bool = false) {
         guard state != .recording else { return }
         let audio: AudioBuffer
         do {
-            audio = try capture.start { [weak self] in
+            audio = try capture.start(maxDuration: meeting ? meetingLimit : Self.maxDuration,
+                                      window: meeting ? Self.meetingWindow : nil) { [weak self] in
                 self?.main { self?.audioArrived() }
             }
         } catch {
@@ -184,18 +239,25 @@ final class DictationController {
         }
         session = DictationSession(audio: audio, transcriber: transcriber, language: language,
                                    vocabularyHint: vocabularyHint(), autoParagraphs: autoParagraphs,
-                                   spokenPunctuation: spokenPunctuation)
+                                   spokenPunctuation: spokenPunctuation, isMeeting: meeting,
+                                   speakers: meeting ? speakers : nil)
+        if !meeting { speakers = nil }
         // Freies Diktieren läuft immer wie „Zwischenablage mit Vorschau“: live und mit grauem Entwurf,
         // egal welcher Modus eingestellt ist. Die Einstellung selbst bleibt dabei unverändert.
         isLive = handsFree || mode == .live
         isDrafting = isLive && (deliversDrafts || handsFree)
-        nextDraft = Int(Self.draftInterval * AudioBuffer.sampleRate)
+        draftInterval = meeting ? Self.meetingDraftInterval : Self.draftInterval
+        nextDraft = Int(draftInterval * AudioBuffer.sampleRate)
         dictationNumber += 1
-        nextLiveCheck = ChunkPlanner.minChunk
-        startedAt = now()
+        nextLiveCheck = (meeting ? ChunkPlanner.Profile.meeting : .dictation).minChunk
+        let start = now()
+        startedAt = start
         keyUpChecks = 0
         unconfirmedRelease = nil
         isHandsFree = handsFree
+        isMeeting = meeting
+        pendingWarnings = meeting ? Self.meetingWarnings : []
+        deadline = (start, start.addingTimeInterval(limit))
         state = .recording
         startSafetyTimer()
     }
@@ -206,6 +268,11 @@ final class DictationController {
     /// - Parameter isAlone: Zwischen Drücken und Loslassen kam keine andere Taste oder Sondertaste dazu.
     ///   Nur dann kann ein zu kurzer Druck die erste Hälfte eines Doppeltipps sein.
     func keyReleased(isAlone: Bool = false) {
+        if isMeeting, let speakers, let session {
+            speakers.released(at: session.audio.count, isAlone: isAlone)
+            onSpeakerKey?(false)
+            return
+        }
         guard !isHandsFree, state == .recording else { return }
         guard !isKeyPhysicallyDown() else {
             log.notice("Loslassen gemeldet, Taste aber noch unten: Aufnahme läuft weiter")
@@ -255,13 +322,30 @@ final class DictationController {
         // und eine hängende Aufnahme endet trotzdem nach spätestens 0,4 Sekunden.
         // Beim freien Diktieren hängt nichts an der Taste, dort zählt nur die Höchstdauer.
         keyUpChecks = isHandsFree || isKeyPhysicallyDown() ? 0 : keyUpChecks + 1
-        let limit = isHandsFree ? min(handsFreeLimit, Self.maxDuration) : Self.maxDuration
+        if let speakers, let session { speakers.update(position: session.audio.count) }
+        let limit = self.limit
+        let remaining = limit - now().timeIntervalSince(startedAt)
         if keyUpChecks >= 2 {
             finish(reason: "Loslassen verpasst, Gegenprüfung")
-        } else if now().timeIntervalSince(startedAt) >= limit {
+        } else if remaining <= 0 {
+            let wasMeeting = isMeeting
             finish(reason: "Zeitlimit erreicht")
-            onNotice?(L10n.t("notice.timeLimit", Int(limit / 60)))
+            onNotice?(wasMeeting ? L10n.t("notice.meetingTimeLimit", MeetingText.duration(limit, locale: L10n.shared.locale))
+                                 : L10n.t("notice.timeLimit", Int(limit / 60)))
+        } else if session?.audio.hasDroppedSamples == true {
+            // Die Umwandlung hinkt 20 Minuten hinterher. Weiter aufzunehmen hieße, Gesagtes zu verlieren.
+            stopUnexpectedly(reason: L10n.t("reason.fallingBehind"))
+        } else if pendingWarnings.contains(where: { remaining <= $0 }) {
+            // Nach einem Hänger, etwa einem langsamen Mac, kommt nur die aktuelle Warnung, nicht beide auf einmal.
+            pendingWarnings.removeAll { remaining <= $0 }
+            onTimeWarning?(Int((remaining / 60).rounded(.up)))
         }
+    }
+
+    /// Die Höchstdauer der laufenden Aufnahme.
+    private var limit: TimeInterval {
+        if isMeeting { return meetingLimit }
+        return isHandsFree ? min(handsFreeLimit, Self.maxDuration) : Self.maxDuration
     }
 }
 private extension DictationController {
@@ -276,7 +360,7 @@ private extension DictationController {
         let wantsDraft = isDrafting && count >= nextDraft
         guard wantsChunk || wantsDraft else { return }
         if wantsChunk { nextLiveCheck = count + Int(AudioBuffer.sampleRate) }
-        if wantsDraft { nextDraft = count + Int(Self.draftInterval * AudioBuffer.sampleRate) }
+        if wantsDraft { nextDraft = count + Int(draftInterval * AudioBuffer.sampleRate) }
         isLiveCheckPending = true
         let number = dictationNumber
         background { [weak self] in
@@ -323,8 +407,12 @@ private extension DictationController {
         safetyTimer?.invalidate()
         safetyTimer = nil
         startedAt = nil
+        deadline = nil
+        pendingWarnings = []
         if isHandsFree { handsFreeEndedAt = now() }
         isHandsFree = false
+        isMeeting = false
+        speakers = nil
         session = nil
         capture.stop()
     }

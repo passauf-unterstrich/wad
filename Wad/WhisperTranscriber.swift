@@ -51,9 +51,10 @@ final class WhisperTranscriber: Transcriber {
         vad = nil
     }
 
-    func speechSegments(in samples: UnsafeBufferPointer<Float>) -> [Range<Int>] {
+    func speechSegments(in samples: UnsafeBufferPointer<Float>, threshold: Float?) -> [Range<Int>] {
         guard let vad, let base = samples.baseAddress, !samples.isEmpty else { return [] }
         var params = whisper_vad_default_params()
+        if let threshold { params.threshold = threshold }
         params.min_silence_duration_ms = Int32(Double(ChunkPlanner.minPause) / AudioBuffer.sampleRate * 1000)
         guard let segments = whisper_vad_segments_from_samples(vad, params, base, Int32(samples.count)) else {
             return []
@@ -69,10 +70,13 @@ final class WhisperTranscriber: Transcriber {
         }
     }
 
-    func transcribe(_ samples: UnsafeBufferPointer<Float>, language: String?, prompt: String?) throws -> Transcription {
+    func transcribe(_ samples: UnsafeBufferPointer<Float>, language: String?, prompt: String?,
+                    thorough: Bool) throws -> Transcription {
         guard let context else { throw WhisperError.modelNotLoaded }
 
-        var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
+        // Gründlich: Strahlsuche mit fünf Lesarten statt immer nur des wahrscheinlichsten nächsten Worts.
+        // Etwas genauer, braucht aber ein Mehrfaches an Rechenzeit. Lohnt sich, wo es nicht auf Sekunden ankommt.
+        var params = whisper_full_default_params(thorough ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY)
         params.n_threads = Int32(max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
         params.no_timestamps = true
         params.print_special = false

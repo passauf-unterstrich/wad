@@ -12,12 +12,16 @@ final class FakeMicrophone: AudioCapture {
     private(set) var buffer: AudioBuffer?
     private var onAudio: (() -> Void)?
 
-    func start(onAudio: @escaping () -> Void) throws -> AudioBuffer {
+    private(set) var lastMaxDuration: TimeInterval?
+
+    func start(maxDuration: TimeInterval, window: TimeInterval?, onAudio: @escaping () -> Void) throws -> AudioBuffer {
         if failsToStart { throw StartFailure() }
         startCount += 1
         isRunning = true
         self.onAudio = onAudio
-        let buffer = AudioBuffer(maxDuration: 60)
+        lastMaxDuration = maxDuration
+        // Klein halten: Tests liefern nur wenige Minuten Ton, auch im Meeting.
+        let buffer = AudioBuffer(maxDuration: maxDuration, window: min(window ?? 60, 60))
         self.buffer = buffer
         return buffer
     }
@@ -39,11 +43,14 @@ final class FakeTranscriber: Transcriber {
     private(set) var chunkLengths: [Int] = []
     private(set) var prompts: [String?] = []
     private(set) var languages: [String?] = []
+    private(set) var thoroughFlags: [Bool] = []
+    private(set) var thresholds: [Float?] = []
     /// Eigene Texte für die Stücke. Ohne sie gibt es nummerierte.
     var texts: [String] = []
     var detectedLanguage = "de"
 
-    func speechSegments(in samples: UnsafeBufferPointer<Float>) -> [Range<Int>] {
+    func speechSegments(in samples: UnsafeBufferPointer<Float>, threshold: Float?) -> [Range<Int>] {
+        thresholds.append(threshold)
         var segments: [Range<Int>] = []
         var start: Int?
         for (i, sample) in samples.enumerated() {
@@ -54,7 +61,9 @@ final class FakeTranscriber: Transcriber {
         return segments
     }
 
-    func transcribe(_ samples: UnsafeBufferPointer<Float>, language: String?, prompt: String?) throws -> Transcription {
+    func transcribe(_ samples: UnsafeBufferPointer<Float>, language: String?, prompt: String?,
+                    thorough: Bool) throws -> Transcription {
+        thoroughFlags.append(thorough)
         chunkLengths.append(samples.count)
         prompts.append(prompt)
         languages.append(language)

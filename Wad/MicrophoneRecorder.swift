@@ -28,8 +28,8 @@ final class MicrophoneRecorder: AudioCapture {
     private var buffer: AudioBuffer?
     private var onAudio: (() -> Void)?
 
-    func start(onAudio: @escaping () -> Void) throws -> AudioBuffer {
-        let buffer = AudioBuffer(maxDuration: DictationController.maxDuration)
+    func start(maxDuration: TimeInterval, window: TimeInterval?, onAudio: @escaping () -> Void) throws -> AudioBuffer {
+        let buffer = AudioBuffer(maxDuration: maxDuration, window: window)
         self.buffer = buffer
         self.onAudio = onAudio
         do {

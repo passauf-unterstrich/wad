@@ -256,6 +256,11 @@ struct ParagraphPlanner {
     /// vor einem großgeschriebenen Namen oder Titel. „Hallo zusammen,“ braucht das nicht.
     private static let greetingsBeforeName: Set<String> = ["sehr geehrter", "sehr geehrte", "liebes", "lieber", "liebe", "dear"]
 
+    /// Ein neuer Absatz beginnt von außen, etwa weil zu zweit der Sprecher wechselt.
+    mutating func startParagraph() {
+        sentences = 0
+    }
+
     /// Ein Satzende, das sich als bloße Sprechpause herausgestellt hat, zählt nicht mehr.
     mutating func retractSentence() {
         sentences = max(0, sentences - 1)
@@ -533,5 +538,141 @@ enum PausePunctuation {
     private static func endsWithNeverEndingWord(_ text: String) -> Bool {
         let word = text.reversed().drop { !$0.isLetter }.prefix { $0.isLetter }
         return !word.isEmpty && neverEndsSentence.contains(String(word.reversed()).lowercased())
+    }
+}
+
+/// Räumt im Meeting auf, was Whisper bei Stille, Rauschen oder Stimmengewirr erfindet. Whisper hat mit Untertiteln
+/// aus dem Netz gelernt. Hört es kaum etwas, schreibt es gern deren Abspann: „Untertitel im Auftrag des ZDF“.
+/// Und manchmal bleibt es hängen und wiederholt dieselben Wörter immer wieder. Im Meeting läuft Wad stundenlang,
+/// oft mit Pausen und Hintergrundgeräuschen, also kommt beides dort viel eher vor als beim Diktieren.
+enum MeetingCleanup {
+    /// So oft hintereinander gilt eine Wiederholung als Hänger. „Ja, ja, ja.“ bleibt, wie es ist.
+    static let maxRepeats = 3
+    /// Längste Wortfolge, die als Hänger erkannt wird.
+    private static let maxPhraseWords = 8
+
+    static func cleaned(_ text: String) -> String {
+        collapsingRepeats(in: removingPhantoms(from: text))
+    }
+
+    /// Ganze Sätze, die nur aus Abspann und Senderhinweisen bestehen. Bewusst eng gefasst: Solche Sätze sagt
+    /// niemand im Meeting, ein normales „Vielen Dank.“ bleibt immer stehen.
+    private static let phantoms: [NSRegularExpression] = [
+        #"untertitel(ung)?\b.*\b(zdf|ard|wdr|swr|ndr|mdr|funk|amara|im auftrag|stephanie geiges)\b"#,
+        #"amara\.org"#,
+        #"(copyright|©)\s*(wdr|swr|ndr|zdf|ard|mdr)"#,
+        #"\b(danke|vielen dank)\s+(fürs|für's|für das)\s+zuschauen"#,
+        #"\bthanks?\s+(you\s+)?for\s+watching"#,
+        #"\bsubtitles\s+(by|created by)\b"#,
+        #"ご視聴ありがとうございました"#,
+        #"明镜与点点"#,
+    ].map { try! NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+
+    static func removingPhantoms(from text: String) -> String {
+        let sentences = splitSentences(text)
+        let kept = sentences.filter { sentence in
+            let range = NSRange(sentence.startIndex..., in: sentence)
+            return !phantoms.contains { $0.firstMatch(in: sentence, range: range) != nil }
+        }
+        guard kept.count != sentences.count else { return text }
+        return kept.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Kürzt eine Wortfolge, die öfter als `maxRepeats`-mal direkt hintereinander kommt, auf ein einziges Mal.
+    /// Verglichen wird ohne Groß- und Kleinschreibung und ohne Satzzeichen. Es bleibt das erste Vorkommen,
+    /// mit dem Satzzeichen des letzten: Aus „Ja, ja, ja, ja.“ wird „Ja.“
+    static func collapsingRepeats(in text: String) -> String {
+        var words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        let key: (String) -> String = { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        var changed = false
+        var i = 0
+        while i < words.count {
+            var collapsed = false
+            for length in 1...maxPhraseWords where i + length * (maxRepeats + 1) <= words.count {
+                let phrase = words[i..<(i + length)].map(key)
+                guard phrase.contains(where: { !$0.isEmpty }) else { continue }
+                var repeats = 1
+                while i + (repeats + 1) * length <= words.count,
+                      words[(i + repeats * length)..<(i + (repeats + 1) * length)].map(key) == phrase {
+                    repeats += 1
+                }
+                if repeats > maxRepeats {
+                    let lastWord = words[i + repeats * length - 1]
+                    let ending = String(lastWord.reversed().prefix { $0.isPunctuation }.reversed())
+                    let firstLast = i + length - 1
+                    words[firstLast] = String(words[firstLast].reversed().drop { $0.isPunctuation }.reversed()) + ending
+                    words.removeSubrange((i + length)..<(i + repeats * length))
+                    changed = true
+                    collapsed = true
+                    break
+                }
+            }
+            if !collapsed { i += 1 }
+        }
+        return changed ? words.joined(separator: " ") : text
+    }
+
+    /// Trennt hinter Satzzeichen. Die Zeichen bleiben am Satz.
+    private static func splitSentences(_ text: String) -> [String] {
+        var sentences: [String] = []
+        var current = ""
+        for character in text {
+            current.append(character)
+            if ".!?。！？".contains(character) {
+                sentences.append(current)
+                current = ""
+            }
+        }
+        if !current.trimmingCharacters(in: .whitespaces).isEmpty { sentences.append(current) }
+        return sentences
+    }
+}
+
+/// Die Form einer Meeting-Mitschrift: schlichter Text mit etwas Markdown, den man überall einfügen und von
+/// einer KI zusammenfassen lassen kann. Oben eine Kopfzeile mit Datum, Uhrzeit und Dauer, vor jedem Absatz
+/// eine Zeitmarke ab Beginn des Meetings. Hinter der Zeitmarke ist Platz für einen späteren „Sprecher 1:“.
+enum MeetingText {
+    static let paragraphBreak = ParagraphPlanner.paragraphBreak
+
+    /// „[02:15]“, ab einer Stunde „[1:02:15]“.
+    static func stamp(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds))
+        let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
+        return h > 0 ? String(format: "[%d:%02d:%02d]", h, m, s) : String(format: "[%02d:%02d]", m, s)
+    }
+
+    /// Setzt die Zeitmarke an den Anfang des ersten Stücks und hinter jede Leerzeile im Stück, zu zweit mit
+    /// dem Sprecher dahinter: „[02:15] User: …“
+    static func stamped(_ piece: String, at seconds: TimeInterval, isFirst: Bool, speaker: String? = nil) -> String {
+        let mark = stamp(seconds) + " " + (speaker.map { $0 + ": " } ?? "")
+        var result = piece.replacingOccurrences(of: paragraphBreak, with: paragraphBreak + mark)
+        if isFirst, !result.hasPrefix(paragraphBreak) { result = mark + result }
+        return result
+    }
+
+    /// „# Meeting – 1. Dez. 2026, 11:00“ zu Beginn, mit `end` dann „# Meeting – 1. Dez. 2026, 11:00–11:47 (47 Min.)“.
+    static func header(start: Date, end: Date? = nil, locale: Locale) -> String {
+        let date = DateFormatter()
+        date.locale = locale
+        date.setLocalizedDateFormatFromTemplate("dMMMy")   // „1. Dez. 2026“, „Dec 1, 2026“, „2026年12月1日“
+        let time = DateFormatter()
+        time.locale = locale
+        time.dateStyle = .none
+        time.timeStyle = .short
+        guard let end else { return L10n.t("meeting.header.open", date.string(from: start), time.string(from: start)) }
+        return L10n.t("meeting.header", date.string(from: start), time.string(from: start), time.string(from: end),
+                      duration(max(60, end.timeIntervalSince(start)), locale: locale))
+    }
+
+    /// „47 Min.“, „1 Std., 30 Min.“, in der Menüsprache.
+    static func duration(_ seconds: TimeInterval, locale: Locale) -> String {
+        let formatter = DateComponentsFormatter()
+        var calendar = Calendar.current
+        calendar.locale = locale
+        formatter.calendar = calendar
+        formatter.unitsStyle = .short
+        formatter.allowedUnits = [.hour, .minute]
+        return formatter.string(from: seconds) ?? ""
     }
 }

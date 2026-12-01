@@ -11,6 +11,8 @@
 "menu.dictation" = "Dictation";
 "menu.handsFree.start" = "Start Hands-Free Dictation";
 "menu.handsFree.stop" = "Stop Hands-Free Dictation";
+"menu.meeting.start" = "Transcribe Meeting";
+"menu.meeting.stop" = "End Meeting";
 "menu.insertMode" = "Insert Mode";
 "menu.insertMode.whileDictating" = "While Dictating";
 "menu.insertMode.afterDictating" = "After Dictating";
@@ -32,6 +34,7 @@
 "menu.autoParagraphs" = "Automatic Paragraphs";
 "menu.handsFreeLimit" = "Hands-Free Time Limit";
 "menu.minutes" = "%ld Minutes";
+"menu.meetingLimit" = "Meeting (choose length at start)";
 "menu.vocabulary" = "Vocabulary";
 "menu.vocabulary.correct" = "Correct Word…";
 "menu.vocabulary.edit" = "Edit Vocabulary…";
@@ -48,6 +51,9 @@
 "menu.allowAccessibility" = "Allow Accessibility…";
 "menu.openAtLogin" = "Open at Login";
 "menu.quit" = "Quit Wad";
+"quit.meeting.title" = "A meeting is still running";
+"quit.meeting.text" = "Wad will first end the transcription, finish the rest, and put the full text on the clipboard. Then Wad quits.";
+"quit.meeting.confirm" = "End Meeting and Quit";
 
 /* Eingabesprachen, in der Menüsprache benannt */
 "language.de" = "German";
@@ -70,6 +76,10 @@
 "notice.undelivered.kept" = "The text is in Recent Dictations.";
 "notice.undelivered.discarded" = "The text was discarded because Recent Dictations is off.";
 "notice.timeLimit" = "Recording ended automatically after %ld minutes, text inserted";
+"notice.meetingMinutesLeft" = "Meeting: %ld minutes left, then transcription ends";
+"notice.meetingLastMinute" = "Meeting: last minute, then transcription ends";
+"notice.meetingTimeLimit" = "Meeting ended automatically after %@, the text is on the clipboard";
+"reason.fallingBehind" = "because transcription could no longer keep up";
 "reason.microphoneLost" = "because no microphone is available";
 "reason.accessibilityRevoked" = "because Accessibility access was revoked";
 "reason.sleep" = "because the Mac went to sleep";
@@ -99,6 +109,20 @@
 "preview.stop" = "End Dictation";
 "preview.stopping" = "Ending…";
 "preview.continue" = "Continue Dictation";
+"preview.meeting.stop" = "End Meeting";
+"preview.meeting.continue" = "Continue Meeting";
+"preview.meeting.elapsed" = "Meeting · %@";
+"preview.meeting.left" = "%@ left";
+
+/* Meeting transcript */
+"meeting.header.open" = "# Meeting – %@, %@";
+"meeting.header" = "# Meeting – %@, %@–%@ (%@)";
+"meeting.duration.start" = "Transcribe";
+"meeting.duration.hours" = "hours";
+"meeting.duration.text" = "Wad transcribes for at most this long. You get a warning 10 minutes before the end and in the last minute. You can end it at any time.";
+"meeting.duration.title" = "About how long will the meeting take?";
+"meeting.twoPeople.hint" = "Hold the right ⌥ while you speak. Your text is marked “User”, the other person’s “Partner”.";
+"meeting.twoPeople" = "Two people in the room";
 "preview.copy" = "Copy";
 "preview.copied" = "Copied ✓";
 "preview.done" = "Paste";

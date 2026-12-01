@@ -21,6 +21,9 @@ struct WadApp: App {
             // Freies Diktieren: läuft ohne gehaltene Taste, bis man es stoppt oder die Höchstdauer erreicht ist.
             Button(L10n.t(model.isHandsFreeRecording ? "menu.handsFree.stop" : "menu.handsFree.start"), action: model.toggleHandsFree)
                 .disabled(!model.isEnabled || (model.dictationState == .recording && !model.isHandsFreeRecording))
+            // Meeting: auf Qualität getrimmt. Endet nur hier, im Fenster oder nach der beim Start gewählten Dauer.
+            Button(L10n.t(model.isMeetingRecording ? "menu.meeting.stop" : "menu.meeting.start"), action: model.toggleMeeting)
+                .disabled(!model.isEnabled || (model.dictationState == .recording && !model.isMeetingRecording))
             // Oben, weil man ihn oft umstellt.
             Picker(L10n.t("menu.insertMode"), selection: $model.insertMode) {
                 Text(L10n.t("menu.insertMode.whileDictating")).tag(InsertMode.whileDictating)
@@ -61,6 +64,8 @@ struct WadApp: App {
                 Text(L10n.t("menu.minutes", 2)).tag(2)
                 Text(L10n.t("menu.minutes", 5)).tag(5)
                 Text(L10n.t("menu.minutes", 10)).tag(10)
+                Divider()
+                Text(L10n.t("menu.meetingLimit")).tag(AppModel.meetingChoice)
             }
             Menu(L10n.t("menu.vocabulary")) {
                 Button(L10n.t("menu.vocabulary.correct"), action: model.openCorrection)
@@ -98,9 +103,7 @@ struct WadApp: App {
                 Divider()
             }
             Toggle(L10n.t("menu.openAtLogin"), isOn: $model.launchesAtLogin)
-            Button(L10n.t("menu.quit")) {
-                NSApplication.shared.terminate(nil)
-            }
+            Button(L10n.t("menu.quit"), action: model.quit)
             .keyboardShortcut("q")
         } label: {
             menuBarIcon

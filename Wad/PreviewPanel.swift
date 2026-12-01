@@ -23,6 +23,13 @@ final class PreviewPanel {
         @Published var history: [String] = []
         /// Welcher frühere Zettel gerade gezeigt wird. `nil` ist der aktuelle.
         @Published var historyIndex: Int?
+        /// Beginn und spätestes Ende des laufenden Meetings, für die Uhr oben im Fenster. `nil` ohne Meeting.
+        @Published var meetingStart: Date?
+        @Published var meetingEnd: Date?
+        /// Auf diesem Zettel lief ein Meeting. „Fortsetzen“ setzt dann das Meeting fort.
+        @Published var isMeetingPage = false
+        /// Meeting zu zweit: Spricht gerade man selbst (Taste gehalten)? `nil` bei einem einzigen Sprecher.
+        @Published var speakerIsUser: Bool?
     }
 
     static let width: CGFloat = 360
@@ -48,6 +55,8 @@ final class PreviewPanel {
     }
     /// Das Diktat, das gerade auf den Zettel schreibt.
     private(set) var dictation: Int?
+    /// Auf diesem Zettel lief ein Meeting.
+    var isMeetingPage: Bool { content.isMeetingPage }
 
     /// Frühere Zettel, wie sie unter „Letzte Diktate“ stehen.
     var history: [String] {
@@ -84,7 +93,8 @@ final class PreviewPanel {
     /// Eine Aufnahme beginnt. Ihr Text kommt an die Cursor-Stelle, wenn man gerade im Fenster ist,
     /// sonst ans Ende. Sichtbar wird das Fenster erst, wenn sie kein versehentlicher Tipper war,
     /// sonst blitzte es bei jedem kurzen Antippen auf.
-    func begin(dictation: Int) {
+    /// - Parameter meeting: Beginn und spätestes Ende, wenn die Aufnahme ein Meeting ist.
+    func begin(dictation: Int, meeting: (start: Date, end: Date)? = nil, twoPeople: Bool = false) {
         switch pending {
         case .copy: finishCopy()
         case .done: finishDone()
@@ -94,6 +104,10 @@ final class PreviewPanel {
         self.dictation = dictation
         content.historyIndex = nil
         content.isListening = true
+        content.meetingStart = meeting?.start
+        content.meetingEnd = meeting?.end
+        if meeting != nil { content.isMeetingPage = true }
+        content.speakerIsUser = meeting != nil && twoPeople ? false : nil
         setCopied(false)
         page.beginDictation(atCursor: !appendsAtEnd && isFocused && panel?.firstResponder === page)
         appendsAtEnd = false
@@ -107,6 +121,18 @@ final class PreviewPanel {
     func append(_ text: String, dictation: Int) {
         guard dictation == self.dictation else { return }
         page.appendFinal(text)
+    }
+
+    /// Ersetzt die letzte Stelle mit genau diesem Text, etwa die Kopfzeile eines Meetings. Hat man sie
+    /// inzwischen selbst geändert, bleibt sie, wie sie ist.
+    func replace(_ old: String, with new: String) {
+        page.replaceLast(old, with: new)
+    }
+
+    /// Zu zweit: zeigt, wer gerade spricht.
+    func showSpeaker(isUser: Bool) {
+        guard content.speakerIsUser != nil else { return }
+        content.speakerIsUser = isUser
     }
 
     func showDraft(_ draft: String, dictation: Int) {
@@ -130,6 +156,9 @@ final class PreviewPanel {
             content.isListening = false
             page.setDraft("")
         }
+        content.meetingStart = nil
+        content.meetingEnd = nil
+        content.speakerIsUser = nil
         switch pending {
         case .copy: finishCopy()
         case .done: finishDone()
@@ -167,6 +196,7 @@ final class PreviewPanel {
 
     private func clearPage() {
         dictation = nil
+        content.isMeetingPage = false
         storedText = nil
         content.historyIndex = nil
         setCopied(false)
@@ -391,6 +421,18 @@ final class PageTextView: NSTextView, NSTextViewDelegate, NSTextStorageDelegate 
         setDraft(text, follows: nil)
     }
 
+    /// Ersetzt das letzte Vorkommen von `old` vor der Schreibstelle. Fehlt es, passiert nichts.
+    func replaceLast(_ old: String, with new: String) {
+        clampAnchor()
+        let all = string as NSString
+        let found = all.range(of: old, options: .backwards, range: NSRange(location: 0, length: anchor))
+        guard found.location != NSNotFound else { return }
+        replace(found, with: NSAttributedString(string: new, attributes: Self.normal))
+        anchor += (new as NSString).length - found.length
+        clampAnchor()
+        changed()
+    }
+
     /// - Parameter follows: ob die Ansicht mitrückt. `nil` entscheidet nach `followsWriting`.
     private func setDraft(_ text: String, follows: Bool?) {
         clampAnchor()
@@ -549,6 +591,19 @@ private struct PreviewView: View {
                 .buttonStyle(.plain)
                 .help(L10n.t("preview.closeHelp"))
                 .accessibilityLabel(L10n.t("preview.close"))
+                if content.isRecording, let start = content.meetingStart, let end = content.meetingEnd {
+                    MeetingClock(start: start, end: end)
+                    if let isUser = content.speakerIsUser {
+                        // Wer gerade spricht: „User“ hervorgehoben, solange man die Taste hält.
+                        Text(isUser ? SpeakerTrack.user : SpeakerTrack.partner)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(isUser ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(isUser ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary),
+                                        in: Capsule())
+                    }
+                }
                 Spacer()
                 if !content.history.isEmpty {
                     arrow("chevron.left", help: L10n.t("preview.earlier"), disabled: (content.historyIndex ?? -1) >= content.history.count - 1) {
@@ -587,11 +642,11 @@ private struct PreviewView: View {
                 // Zeigt immer, ob Wad noch zuhört, damit man eine laufende Aufnahme nicht vergisst.
                 if content.historyIndex == nil {
                     if content.isRecording {
-                        Button(L10n.t("preview.stop"), action: onStop)
+                        Button(L10n.t(content.meetingStart != nil ? "preview.meeting.stop" : "preview.stop"), action: onStop)
                     } else if content.isListening {
                         Button(L10n.t("preview.stopping")) {}.disabled(true)
                     } else {
-                        Button(L10n.t("preview.continue"), action: onContinue)
+                        Button(L10n.t(content.isMeetingPage ? "preview.meeting.continue" : "preview.continue"), action: onContinue)
                     }
                 }
                 Spacer()
@@ -627,6 +682,32 @@ private struct PreviewView: View {
         .disabled(disabled)
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+/// Die Uhr eines Meetings oben im Fenster: wie lange es schon läuft. In den letzten zehn Minuten stattdessen
+/// in Orange, wie lange es noch läuft, damit man das Ende nicht verpasst.
+private struct MeetingClock: View {
+    let start: Date
+    let end: Date
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = end.timeIntervalSince(context.date)
+            let isEnding = remaining <= DictationController.meetingWarnings[0]
+            Text(isEnding ? L10n.t("preview.meeting.left", Self.clock(remaining))
+                          : L10n.t("preview.meeting.elapsed", Self.clock(context.date.timeIntervalSince(start))))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(isEnding ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+        }
+    }
+
+    /// „1:02:15“, unter einer Stunde „12:05“.
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }
 

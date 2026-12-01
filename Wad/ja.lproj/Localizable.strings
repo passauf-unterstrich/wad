@@ -11,6 +11,8 @@
 "menu.dictation" = "音声入力";
 "menu.handsFree.start" = "ハンズフリー音声入力を開始";
 "menu.handsFree.stop" = "ハンズフリー音声入力を停止";
+"menu.meeting.start" = "会議を文字起こし";
+"menu.meeting.stop" = "会議を終了";
 "menu.insertMode" = "挿入モード";
 "menu.insertMode.whileDictating" = "音声入力中に";
 "menu.insertMode.afterDictating" = "音声入力の後に";
@@ -32,6 +34,7 @@
 "menu.autoParagraphs" = "自動で段落分け";
 "menu.handsFreeLimit" = "ハンズフリーの制限時間";
 "menu.minutes" = "%ld分";
+"menu.meetingLimit" = "会議（開始時に長さを選択）";
 "menu.vocabulary" = "単語リスト";
 "menu.vocabulary.correct" = "単語を修正…";
 "menu.vocabulary.edit" = "単語リストを編集…";
@@ -48,6 +51,9 @@
 "menu.allowAccessibility" = "アクセシビリティを許可…";
 "menu.openAtLogin" = "ログイン時に開く";
 "menu.quit" = "Wadを終了";
+"quit.meeting.title" = "会議の文字起こしが進行中です";
+"quit.meeting.text" = "Wadはまず文字起こしを終了し、残りを変換して全文をクリップボードに入れてから終了します。";
+"quit.meeting.confirm" = "会議とWadを終了";
 
 /* Eingabesprachen, in der Menüsprache benannt */
 "language.de" = "ドイツ語";
@@ -70,6 +76,10 @@
 "notice.undelivered.kept" = "テキストは「最近の音声入力」にあります。";
 "notice.undelivered.discarded" = "「最近の音声入力」がオフのため、テキストは破棄されました。";
 "notice.timeLimit" = "%ld分経過したため録音を自動で終了し、テキストを挿入しました";
+"notice.meetingMinutesLeft" = "会議：残り%ld分で文字起こしを終了します";
+"notice.meetingLastMinute" = "会議：残り1分で文字起こしを終了します";
+"notice.meetingTimeLimit" = "%@経過したため会議を自動で終了しました。テキストはクリップボードにあります";
+"reason.fallingBehind" = "変換が追いつかなくなったため";
 "reason.microphoneLost" = "マイクを使用できなくなったため";
 "reason.accessibilityRevoked" = "アクセシビリティの許可が取り消されたため";
 "reason.sleep" = "Macがスリープしたため";
@@ -99,6 +109,20 @@
 "preview.stop" = "音声入力を終了";
 "preview.stopping" = "終了しています…";
 "preview.continue" = "音声入力を続ける";
+"preview.meeting.stop" = "会議を終了";
+"preview.meeting.continue" = "会議を再開";
+"preview.meeting.elapsed" = "会議 · %@";
+"preview.meeting.left" = "残り %@";
+
+/* Meeting transcript */
+"meeting.header.open" = "# 会議 – %@ %@";
+"meeting.header" = "# 会議 – %@ %@–%@（%@）";
+"meeting.duration.start" = "文字起こし開始";
+"meeting.duration.hours" = "時間";
+"meeting.duration.text" = "Wadは最大でこの時間だけ文字起こしします。終了の10分前と最後の1分に警告します。いつでも終了できます。";
+"meeting.duration.title" = "会議はおよそ何時間ですか？";
+"meeting.twoPeople.hint" = "話している間は右の⌥を押し続けてください。あなたの発言は「User」、相手の発言は「Partner」と表示されます。";
+"meeting.twoPeople" = "同じ部屋に2人";
 "preview.copy" = "コピー";
 "preview.copied" = "コピー済み ✓";
 "preview.done" = "ペースト";

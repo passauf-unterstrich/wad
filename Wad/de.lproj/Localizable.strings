@@ -11,6 +11,8 @@
 "menu.dictation" = "Diktieren";
 "menu.handsFree.start" = "Freies Diktieren starten";
 "menu.handsFree.stop" = "Freies Diktieren stoppen";
+"menu.meeting.start" = "Meeting mitschreiben";
+"menu.meeting.stop" = "Meeting beenden";
 "menu.insertMode" = "Einfügemodus";
 "menu.insertMode.whileDictating" = "Während des Diktats";
 "menu.insertMode.afterDictating" = "Nach dem Diktat";
@@ -32,6 +34,7 @@
 "menu.autoParagraphs" = "Absätze automatisch";
 "menu.handsFreeLimit" = "Höchstdauer freies Diktieren";
 "menu.minutes" = "%ld Minuten";
+"menu.meetingLimit" = "Meeting (Dauer beim Start wählen)";
 "menu.vocabulary" = "Vokabeln";
 "menu.vocabulary.correct" = "Wort korrigieren …";
 "menu.vocabulary.edit" = "Vokabeln bearbeiten …";
@@ -48,6 +51,9 @@
 "menu.allowAccessibility" = "Bedienungshilfen erlauben …";
 "menu.openAtLogin" = "Bei Anmeldung starten";
 "menu.quit" = "Wad beenden";
+"quit.meeting.title" = "Ein Meeting läuft noch";
+"quit.meeting.text" = "Wad beendet zuerst das Mitschreiben, wandelt den Rest um und legt den ganzen Text in die Zwischenablage. Danach beendet sich Wad.";
+"quit.meeting.confirm" = "Meeting und Wad beenden";
 
 /* Eingabesprachen, in der Menüsprache benannt */
 "language.de" = "Deutsch";
@@ -70,6 +76,10 @@
 "notice.undelivered.kept" = "Der Text liegt unter „Letzte Diktate“.";
 "notice.undelivered.discarded" = "Der Text ist verworfen, „Letzte Diktate“ ist aus.";
 "notice.timeLimit" = "Aufnahme nach %ld Minuten automatisch beendet, Text ist eingefügt";
+"notice.meetingMinutesLeft" = "Meeting: noch %ld Minuten, dann endet das Mitschreiben";
+"notice.meetingLastMinute" = "Meeting: letzte Minute, dann endet das Mitschreiben";
+"notice.meetingTimeLimit" = "Meeting nach %@ automatisch beendet, der Text liegt in der Zwischenablage";
+"reason.fallingBehind" = "weil die Umwandlung nicht mehr hinterherkam";
 "reason.microphoneLost" = "weil kein Mikrofon mehr verfügbar ist";
 "reason.accessibilityRevoked" = "weil die Bedienungshilfen-Freigabe entzogen wurde";
 "reason.sleep" = "weil der Mac in den Ruhezustand ging";
@@ -99,6 +109,20 @@
 "preview.stop" = "Diktat beenden";
 "preview.stopping" = "Wird beendet …";
 "preview.continue" = "Diktat fortsetzen";
+"preview.meeting.stop" = "Meeting beenden";
+"preview.meeting.continue" = "Meeting fortsetzen";
+"preview.meeting.elapsed" = "Meeting · %@";
+"preview.meeting.left" = "Noch %@";
+
+/* Meeting-Mitschrift */
+"meeting.header.open" = "# Meeting – %@, %@";
+"meeting.header" = "# Meeting – %@, %@–%@ (%@)";
+"meeting.duration.start" = "Mitschreiben";
+"meeting.duration.hours" = "Stunden";
+"meeting.duration.text" = "Wad schreibt höchstens so lange mit. 10 Minuten vor Schluss und in der letzten Minute kommt eine Warnung. Beenden kannst du jederzeit.";
+"meeting.duration.title" = "Wie lange dauert das Meeting ungefähr?";
+"meeting.twoPeople.hint" = "Halte die rechte ⌥, solange du sprichst. Dann steht „User“ vor deinem Text und „Partner“ vor dem der anderen Person.";
+"meeting.twoPeople" = "Zu zweit im Raum";
 "preview.copy" = "Kopieren";
 "preview.copied" = "Kopiert ✓";
 "preview.done" = "Einfügen";

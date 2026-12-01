@@ -87,6 +87,9 @@ final class L10n: ObservableObject {
 
     func table(for language: MenuLanguage) -> [String: String] { tables[language] ?? [:] }
 
+    /// Datum und Uhrzeit in der Menüsprache, etwa in der Kopfzeile eines Meetings.
+    var locale: Locale { Locale(identifier: language.rawValue) }
+
     /// Der Text in der gewählten Sprache. Fehlt er dort, Englisch, sonst der Schlüssel selbst.
     static func t(_ key: String) -> String {
         shared.table(for: shared.language)[key] ?? shared.table(for: .en)[key] ?? key

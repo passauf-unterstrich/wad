@@ -484,4 +484,185 @@ final class DictationControllerTests: XCTestCase {
         microphone.deliver(seconds: 5, speech: true)
         XCTAssertEqual(drafts, [])
     }
+
+    // MARK: Meeting
+
+    private let threeHours: TimeInterval = 3 * 60 * 60
+
+    func testMeetingRunsForTheChosenDurationAndWarnsTwice() {
+        var warnings: [Int] = []
+        controller.onTimeWarning = { warnings.append($0) }
+        controller.startMeeting(duration: threeHours)
+        XCTAssertTrue(controller.isMeeting)
+        XCTAssertTrue(controller.isHandsFree)
+        XCTAssertEqual(microphone.lastMaxDuration, threeHours, "Der Puffer nimmt nie mehr als die gewählte Dauer an")
+        microphone.deliver(seconds: 3, speech: true)
+
+        clock += 2 * 60 * 60
+        controller.checkSafeguards()
+        XCTAssertEqual(controller.state, .recording, "Nach zwei Stunden läuft ein Meeting weiter, anders als freies Diktieren")
+        XCTAssertEqual(warnings, [])
+
+        clock += 50 * 60
+        controller.checkSafeguards()
+        controller.checkSafeguards()
+        XCTAssertEqual(warnings, [10], "Bei noch zehn Minuten genau einmal")
+
+        clock += 9 * 60
+        controller.checkSafeguards()
+        XCTAssertEqual(warnings, [10, 1], "In der letzten Minute noch einmal")
+        XCTAssertEqual(controller.state, .recording)
+
+        clock += 60
+        controller.checkSafeguards()
+        XCTAssertEqual(controller.state, .idle, "Nach drei Stunden ist Schluss")
+        XCTAssertFalse(microphone.isRunning)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertTrue(notices[0].hasPrefix("Meeting nach 3"), notices[0])
+        XCTAssertFalse(controller.isMeeting)
+    }
+
+    func testAfterAHiccupOnlyTheCurrentWarningComes() {
+        var warnings: [Int] = []
+        controller.onTimeWarning = { warnings.append($0) }
+        controller.startMeeting(duration: threeHours)
+        clock += threeHours - 30
+        controller.checkSafeguards()
+        XCTAssertEqual(warnings, [1])
+    }
+
+    func testOptionKeyNeverEndsAMeeting() {
+        controller.startMeeting(duration: threeHours)
+        clock += 5
+        controller.keyPressed(isAlone: true)
+        keyIsDown = false
+        controller.keyReleased(isAlone: true)
+        controller.checkSafeguards()
+        controller.checkSafeguards()
+        XCTAssertEqual(controller.state, .recording, "Wer im Meeting ein @ tippt, beendet es nicht")
+        controller.stopRecording(reason: "Meeting beendet")
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    func testMeetingLimitChoiceAsksForTheDurationInsteadOfRecording() {
+        var requests = 0
+        controller.onMeetingRequest = { requests += 1 }
+        controller.handsFreeStartsMeeting = true
+        controller.startHandsFree()
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(controller.state, .idle, "Ohne gewählte Dauer nimmt Wad nichts auf")
+
+        // Auch per Doppeltipp.
+        clock += 2
+        keyIsDown = true
+        controller.keyPressed(isAlone: true)
+        clock += 0.1
+        keyIsDown = false
+        controller.keyReleased(isAlone: true)
+        clock += 0.1
+        keyIsDown = true
+        controller.keyPressed(isAlone: true)
+        XCTAssertEqual(requests, 2)
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    func testEveryMeetingLastsAtLeastHalfAnHour() {
+        controller.startMeeting(duration: 60)
+        clock += 10 * 60
+        controller.checkSafeguards()
+        XCTAssertEqual(controller.state, .recording)
+    }
+
+    // MARK: Meeting zu zweit
+
+    private func hold(_ seconds: Double, isAlone: Bool = true) {
+        keyIsDown = true
+        controller.keyPressed(isAlone: isAlone)
+        microphone.deliver(seconds: seconds, speech: true)
+        controller.checkSafeguards()
+        keyIsDown = false
+        controller.keyReleased(isAlone: isAlone)
+    }
+
+    func testTwoPeopleTakeTurnsWithTheOptionKey() {
+        var speakerKey: [Bool] = []
+        controller.onSpeakerKey = { speakerKey.append($0) }
+        controller.startMeeting(duration: threeHours, twoPeople: true)
+        microphone.deliver(seconds: 4, speech: true)        // das Gegenüber
+        microphone.deliver(seconds: 0.5, speech: false)
+        hold(5)                                              // man selbst
+        microphone.deliver(seconds: 0.5, speech: false)
+        microphone.deliver(seconds: 3, speech: true)         // wieder das Gegenüber
+        microphone.deliver(seconds: 2, speech: false)
+        clock += 20
+        controller.stopRecording(reason: "Meeting beendet")
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertEqual(speakerKey, [true, false])
+        let text = finished.last ?? ""
+        XCTAssertTrue(text.hasPrefix("[00:00] Partner: Stück"), text)
+        XCTAssertTrue(text.contains("\n\n[00:04] User: Stück"), text)
+        XCTAssertTrue(text.contains("\n\n[00:10] Partner: Stück"), text)
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    func testTypingAnAtSignIsNoTurn() {
+        controller.startMeeting(duration: threeHours, twoPeople: true)
+        microphone.deliver(seconds: 3, speech: true)
+        hold(0.2, isAlone: false)                            // ⌥ + L für @
+        microphone.deliver(seconds: 3, speech: true)
+        clock += 10
+        controller.stopRecording(reason: "Meeting beendet")
+        XCTAssertFalse((finished.last ?? "").contains("User"), finished.last ?? "")
+    }
+
+    func testOneSpeakerMeetingIgnoresTheKey() {
+        controller.startMeeting(duration: threeHours)
+        microphone.deliver(seconds: 3, speech: true)
+        hold(3)
+        clock += 10
+        controller.stopRecording(reason: "Meeting beendet")
+        let text = finished.last ?? ""
+        XCTAssertFalse(text.contains("User") || text.contains("Partner"), text)
+    }
+
+    func testMeetingWritesLiveInLongerChunksWithFewerDrafts() {
+        var drafts: [String] = []
+        controller.onDraft = { draft, _ in drafts.append(draft) }
+        controller.mode = .atEnd
+        controller.startMeeting(duration: threeHours)
+        microphone.deliver(seconds: 2, speech: true)
+        XCTAssertEqual(drafts, [], "Im Meeting kommt der graue Entwurf seltener")
+        microphone.deliver(seconds: 4, speech: true)
+        XCTAssertEqual(drafts.count, 1)
+        microphone.deliver(seconds: 5, speech: true)
+        microphone.deliver(seconds: 1, speech: false)
+        XCTAssertEqual(inserted, [], "Nach elf Sekunden schneidet ein Meeting noch nicht")
+        microphone.deliver(seconds: 3, speech: true)
+        microphone.deliver(seconds: 1.5, speech: false)
+        XCTAssertEqual(inserted.count, 1, "An der langen Pause nach 15 Sekunden schon")
+        XCTAssertTrue(transcriber.thoroughFlags.contains(true), "Der fertige Text wird gründlich umgewandelt")
+    }
+
+    func testMeetingReleasesTranscribedAudio() {
+        controller.startMeeting(duration: threeHours)
+        for _ in 0..<6 {
+            microphone.deliver(seconds: 20, speech: true)
+            microphone.deliver(seconds: 1.5, speech: false)
+        }
+        XCTAssertEqual(controller.state, .recording)
+        XCTAssertEqual(microphone.buffer?.hasDroppedSamples, false,
+                       "Über zwei Minuten Ton in einem Fenster von einer Minute: Umgewandeltes wurde freigegeben")
+        XCTAssertGreaterThanOrEqual(inserted.count, 5)
+    }
+
+    func testMeetingStopsWhenRecognitionFallsBehind() {
+        controller.startMeeting(duration: threeHours)
+        microphone.deliver(seconds: 61, speech: true)   // ohne Pause, und das Fenster der Attrappe fasst 60 Sekunden
+        clock += 61
+        controller.checkSafeguards()
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertTrue(notices[0].contains("hinterherkam"))
+    }
 }
+
