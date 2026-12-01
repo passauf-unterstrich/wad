@@ -1,5 +1,5 @@
-# Wad 1.3.3
+# Wad 1.4.0
 Hi, das ist neu:
-- **Vokabeln bearbeiten:** Deine Vokabeln haben jetzt ein eigenes Fenster (Menü Vokabeln ▸ Vokabeln bearbeiten …). Links steht, was Wad falsch hört, rechts, wie es geschrieben wird. Mit Suche, + und −, und ⌘Z macht alles rückgängig. Deine bisherige Liste ist komplett übernommen, und Wad legt einmal eine Sicherung daneben.
-- **Weniger falsche Punkte:** Machst du mitten im Satz eine Denkpause, setzt Wad dort keinen Punkt mehr, und „…“ verschwindet ganz. Endet der Satz wirklich, kommt der Punkt direkt ans Wort.
-- **Satzzeichen ansagen:** Jetzt auch mit „Anführungszeichen unten“ und „Anführungszeichen oben“ (oder „auf“ und „zu“). Ist der Schalter an, setzt Wad an Pausen und am Ende nur noch die Punkte, die du ansagst.
+- **Meeting mitschreiben:** Wad schreibt jetzt auch ganze Meetings mit (Menü Meeting mitschreiben). Beim Start wählst du jedes Mal, wie lange es höchstens läuft, ab einer halben Stunde und nach oben offen. Zehn Minuten vor Schluss und in der letzten Minute warnt dich ein Ton. Beenden kannst du jederzeit.
+- **Auf Qualität getrimmt:** Im Meeting wandelt Wad gründlicher um und hört leise Stimmen besser. Oben steht eine Kopfzeile mit Datum, Uhrzeit und Dauer, und jeder Absatz beginnt mit der Zeit seit Beginn. So kannst du den Text gut von einer KI zusammenfassen lassen.
+- **Zu zweit im Raum:** Setz beim Start das Häkchen und halte die rechte ⌥, solange du sprichst. Dann steht „User“ vor deinem Text und „Partner“ vor dem der anderen Person.

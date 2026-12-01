@@ -1,5 +1,5 @@
-# Wad 1.3.3
+# Wad 1.4.0
 Hi, here’s what’s new:
-- **Edit Vocabulary:** Your vocabulary now has its own window (menu Vocabulary ▸ Edit Vocabulary…). On the left, what Wad mishears; on the right, how it gets written. With search, + and −, and ⌘Z undoes anything. Your existing list carries over completely, and Wad keeps a one-time backup next to it.
-- **Fewer wrong periods:** Pause to think in the middle of a sentence and Wad no longer puts a period there, and “…” is gone entirely. When the sentence really ends, the period goes right after the word.
-- **Spoken Punctuation:** Now with German quotation marks too (“Anführungszeichen unten” and “Anführungszeichen oben”). When the switch is on, Wad only adds the periods you say at pauses and at the end.
+- **Transcribe Meeting:** Wad now transcribes whole meetings (menu Transcribe Meeting). At every start you choose how long it may run at most, from half an hour with no upper limit. A sound warns you ten minutes before the end and in the last minute. You can end it at any time.
+- **Tuned for quality:** In a meeting, Wad transcribes more thoroughly and picks up quiet voices better. A header shows date, time and length, and every paragraph starts with the time since the beginning. That makes the text easy to hand to an AI for a summary.
+- **Two people in the room:** Tick the box at the start and hold the right ⌥ while you speak. Your text is marked “User”, the other person’s “Partner”.
