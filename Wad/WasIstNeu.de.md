@@ -1,6 +1,7 @@
-# Wad 1.4.0
+# Wad 1.5.0
 Hi, das ist neu:
-- **Meeting mitschreiben:** Neu oben im Menü. Wad fragt kurz, wie lange das Meeting ungefähr dauert, und schreibt dann bis dahin mit. 10 Minuten vor Schluss und in der letzten Minute kommt eine Warnung. Beenden kannst du jederzeit im Menü oder im Fenster, ein Tipp auf ⌥ beendet nichts.
-- **Für Meetings gemacht:** Wad hört leise Stimmen besser, wandelt gründlicher um und lässt erfundene Sätze wie „Untertitel im Auftrag des ZDF“ weg. Oben steht eine Kopfzeile mit Datum, Uhrzeit und Dauer, jeder Absatz beginnt mit einer Zeitmarke wie [02:15].
-- **Zu zweit im Raum:** Setzt du beim Start das Häkchen, hältst du die rechte ⌥, solange du sprichst. Dann steht „User:“ vor deinem Text und „Partner:“ vor dem der anderen Person.
-- **Text bleibt erhalten:** Fenster-Kürzel wie ⌘⇧F oder das Ausschalten von „Diktieren“ werfen ein laufendes freies Diktat nicht mehr weg.
+- **Hilfe …:** Unten im Menü. Das Fenster „Wad prüfen“ zeigt Mikrofon, Mikrofon-Recht, Bedienungshilfen und Sprachmodell, je mit ✓ oder gelbem Punkt und einem Knopf, der es behebt. „Testen“ nimmt 5 Sekunden auf und sagt, ob Ton ankommt.
+- **Kein Ton? Wad sagt es:** Kommt bei drei Aufnahmen hintereinander gar nichts vom Mikrofon, etwa weil die Eingangslautstärke auf null steht, hörst du den Fehlerton und siehst ein kleines Fenster mit „Beheben …“.
+- **Hängende Bedienungshilfen:** Steht Wad in den Systemeinstellungen auf „an“, wirkt aber nicht, erkennt Wad das und richtet sie mit „Bedienungshilfen neu einrichten …“ neu ein.
+- **Weniger Energie:** Im Leerlauf weckt Wad den Mac nur noch etwa einmal pro Sekunde auf statt rund 180-mal.
+- **Schlichterer Meeting-Start:** Der Dialog ist kürzer und aufgeräumter, das Verhalten bleibt gleich.

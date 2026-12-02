@@ -1,6 +1,7 @@
-# Wad 1.4.0
+# Wad 1.5.0
 Hi, here’s what’s new:
-- **Transcribe Meeting:** New at the top of the menu. Wad asks roughly how long the meeting will take and transcribes until then. You get a warning 10 minutes before the end and in the last minute. End it any time from the menu or the window; tapping ⌥ never ends it.
-- **Made for meetings:** Wad hears quiet voices better, transcribes more thoroughly and drops made-up lines like “Thanks for watching”. A header shows date, time and length, and every paragraph starts with a timestamp like [02:15].
-- **Two people in the room:** Tick the box at the start and hold the right ⌥ while you speak. Your text gets “User:”, the other person’s “Partner:”.
-- **Text stays:** Window shortcuts like ⌘⇧F or turning off “Dictation” no longer throw away a running hands-free dictation.
+- **Help…:** At the bottom of the menu. The “Check Wad” window shows microphone, microphone access, Accessibility and speech model, each with ✓ or a yellow dot and one button that fixes it. “Test” records for 5 seconds and tells you whether sound comes through.
+- **No sound? Wad tells you:** If nothing at all comes from the microphone three recordings in a row, for example because the input volume is at zero, you hear the error sound and see a small window with “Fix…”.
+- **Stuck Accessibility:** If Wad is on in System Settings but doesn’t work, Wad notices and sets it up again with “Set Up Accessibility Again…”.
+- **Less energy:** When idle, Wad wakes your Mac about once a second instead of around 180 times.
+- **Simpler meeting start:** The dialog is shorter and tidier; it works the same.
