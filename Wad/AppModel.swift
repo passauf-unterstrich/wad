@@ -820,6 +820,7 @@ final class AppModel: ObservableObject {
         accessibilityTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.refreshAccessibility()
         }
+        accessibilityTimer?.tolerance = 0.5
     }
 
     /// Reagiert nur, wenn sich die Freigabe gegenüber dem bekannten Stand geändert hat.
@@ -872,23 +873,31 @@ enum MeetingDurationDialog {
         field.formatter = formatter
         field.alignment = .right
         field.doubleValue = defaultHours
-        field.widthAnchor.constraint(equalToConstant: 56).isActive = true
-        let stepper = HoursStepper(field: field)
-        let unit = NSTextField(labelWithString: L10n.t("meeting.duration.hours"))
+        field.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        let unit = NSTextField(labelWithString: "")
+        let stepper = HoursStepper(field: field, unit: unit)
         let row = NSStackView(views: [field, stepper, unit])
-        row.spacing = 6
+        row.spacing = 4
+
+        // Wie in den Systemeinstellungen: Der Hinweis steht unter dem Titel des Kästchens, nicht unter dem Kästchen.
         let twoPeople = NSButton(checkboxWithTitle: L10n.t("meeting.twoPeople"), target: nil, action: nil)
         twoPeople.state = .off
+        twoPeople.sizeToFit()
+        let indent = (twoPeople.cell as? NSButtonCell)?.titleRect(forBounds: twoPeople.bounds).minX ?? 20
+        let width: CGFloat = 260
         let hint = NSTextField(wrappingLabelWithString: L10n.t("meeting.twoPeople.hint"))
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
-        hint.preferredMaxLayoutWidth = 260
-        let column = NSStackView(views: [row, twoPeople, hint])
+        hint.preferredMaxLayoutWidth = width - indent
+        let indented = NSStackView(views: [hint])
+        indented.edgeInsets = NSEdgeInsets(top: 0, left: indent, bottom: 0, right: 0)
+
+        let column = NSStackView(views: [row, twoPeople, indented])
         column.orientation = .vertical
         column.alignment = .leading
-        column.spacing = 8
-        column.setCustomSpacing(2, after: twoPeople)
-        column.frame = NSRect(x: 0, y: 0, width: 260, height: column.fittingSize.height)
+        column.spacing = 4
+        column.setCustomSpacing(14, after: row)
+        column.frame = NSRect(x: 0, y: 0, width: width, height: column.fittingSize.height)
         alert.accessoryView = column
         alert.window.initialFirstResponder = field
 
@@ -899,12 +908,14 @@ enum MeetingDurationDialog {
         return (hours > 0 ? max(hours, DictationController.shortestMeeting / 3600) : defaultHours, twoPeople.state == .on)
     }
 
-    /// Pfeile neben dem Feld, in halben Stunden.
+    /// Pfeile neben dem Feld, in halben Stunden. Hält auch die Einheit dahinter passend: „1 Stunde“, „1,5 Stunden“.
     private final class HoursStepper: NSStepper {
         private weak var field: NSTextField?
+        private weak var unit: NSTextField?
 
-        init(field: NSTextField) {
+        init(field: NSTextField, unit: NSTextField) {
             self.field = field
+            self.unit = unit
             super.init(frame: .zero)
             minValue = DictationController.shortestMeeting / 3600
             maxValue = 999
@@ -915,11 +926,23 @@ enum MeetingDurationDialog {
             action = #selector(stepped)
             NotificationCenter.default.addObserver(self, selector: #selector(typed),
                                                    name: NSControl.textDidChangeNotification, object: field)
+            updateUnit()
         }
 
         required init?(coder: NSCoder) { nil }
 
-        @objc private func stepped() { field?.doubleValue = doubleValue }
-        @objc private func typed() { if let field, field.doubleValue > 0 { doubleValue = field.doubleValue } }
+        @objc private func stepped() {
+            field?.doubleValue = doubleValue
+            updateUnit()
+        }
+
+        @objc private func typed() {
+            if let field, field.doubleValue > 0 { doubleValue = field.doubleValue }
+            updateUnit()
+        }
+
+        private func updateUnit() {
+            unit?.stringValue = L10n.t(doubleValue == 1 ? "meeting.duration.hour" : "meeting.duration.hours")
+        }
     }
 }

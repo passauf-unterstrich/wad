@@ -11,7 +11,7 @@
 "menu.dictation" = "Diktieren";
 "menu.handsFree.start" = "Freies Diktieren starten";
 "menu.handsFree.stop" = "Freies Diktieren stoppen";
-"menu.meeting.start" = "Meeting mitschreiben";
+"menu.meeting.start" = "Meeting mitschreiben …";
 "menu.meeting.stop" = "Meeting beenden";
 "menu.insertMode" = "Einfügemodus";
 "menu.insertMode.whileDictating" = "Während des Diktats";
@@ -119,9 +119,10 @@
 "meeting.header" = "# Meeting – %@, %@–%@ (%@)";
 "meeting.duration.start" = "Mitschreiben";
 "meeting.duration.hours" = "Stunden";
-"meeting.duration.text" = "Wad schreibt höchstens so lange mit. 10 Minuten vor Schluss und in der letzten Minute kommt eine Warnung. Beenden kannst du jederzeit.";
+"meeting.duration.hour" = "Stunde";
+"meeting.duration.text" = "Wad schreibt höchstens so lange mit und warnt kurz vor Schluss.";
 "meeting.duration.title" = "Wie lange dauert das Meeting ungefähr?";
-"meeting.twoPeople.hint" = "Halte die rechte ⌥, solange du sprichst. Dann steht „User“ vor deinem Text und „Partner“ vor dem der anderen Person.";
+"meeting.twoPeople.hint" = "Halte die rechte ⌥, solange du sprichst. Dein Text bekommt „User“, der der anderen Person „Partner“.";
 "meeting.twoPeople" = "Zu zweit im Raum";
 "preview.copy" = "Kopieren";
 "preview.copied" = "Kopiert ✓";
@@ -226,7 +227,6 @@
 "silence.fix" = "Beheben …";
 "help.window" = "Wad prüfen";
 "help.microphone" = "Mikrofon";
-"help.microphone.named" = "Mikrofon „%@“";
 "help.microphone.test" = "Mikrofontest";
 "help.microphone.testButton" = "Testen";
 "help.microphone.untested" = "Noch nicht getestet";

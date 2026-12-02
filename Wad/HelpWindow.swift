@@ -352,8 +352,9 @@ private struct HelpView: View {
 
     @ViewBuilder private var microphoneRow: some View {
         let isTesting = check.microphone == .testing
-        HelpRow(title: check.device.map { L10n.t("help.microphone.named", $0.name) } ?? L10n.t("help.microphone"),
-                detail: check.microphoneText, note: check.microphoneNote,
+        HelpRow(title: L10n.t("help.microphone"),
+                detail: check.device.map { "\($0.name) · \(check.microphoneText)" } ?? check.microphoneText,
+                note: check.microphoneNote,
                 isOK: check.microphoneIsOK, isBusy: isTesting, isUntested: check.microphone == .untested) {
             if check.device == nil {
                 EmptyView()

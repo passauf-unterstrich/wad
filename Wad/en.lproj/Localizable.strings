@@ -11,7 +11,7 @@
 "menu.dictation" = "Dictation";
 "menu.handsFree.start" = "Start Hands-Free Dictation";
 "menu.handsFree.stop" = "Stop Hands-Free Dictation";
-"menu.meeting.start" = "Transcribe Meeting";
+"menu.meeting.start" = "Transcribe Meeting…";
 "menu.meeting.stop" = "End Meeting";
 "menu.insertMode" = "Insert Mode";
 "menu.insertMode.whileDictating" = "While Dictating";
@@ -119,7 +119,8 @@
 "meeting.header" = "# Meeting – %@, %@–%@ (%@)";
 "meeting.duration.start" = "Transcribe";
 "meeting.duration.hours" = "hours";
-"meeting.duration.text" = "Wad transcribes for at most this long. You get a warning 10 minutes before the end and in the last minute. You can end it at any time.";
+"meeting.duration.hour" = "hour";
+"meeting.duration.text" = "Wad transcribes for at most this long and warns you shortly before the end.";
 "meeting.duration.title" = "About how long will the meeting take?";
 "meeting.twoPeople.hint" = "Hold the right ⌥ while you speak. Your text is marked “User”, the other person’s “Partner”.";
 "meeting.twoPeople" = "Two people in the room";
@@ -226,7 +227,6 @@
 "silence.fix" = "Fix…";
 "help.window" = "Check Wad";
 "help.microphone" = "Microphone";
-"help.microphone.named" = "Microphone “%@”";
 "help.microphone.test" = "Microphone test";
 "help.microphone.testButton" = "Test";
 "help.microphone.untested" = "Not tested yet";

@@ -11,7 +11,7 @@
 "menu.dictation" = "音声入力";
 "menu.handsFree.start" = "ハンズフリー音声入力を開始";
 "menu.handsFree.stop" = "ハンズフリー音声入力を停止";
-"menu.meeting.start" = "会議を文字起こし";
+"menu.meeting.start" = "会議を文字起こし…";
 "menu.meeting.stop" = "会議を終了";
 "menu.insertMode" = "挿入モード";
 "menu.insertMode.whileDictating" = "音声入力中に";
@@ -119,7 +119,8 @@
 "meeting.header" = "# 会議 – %@ %@–%@（%@）";
 "meeting.duration.start" = "文字起こし開始";
 "meeting.duration.hours" = "時間";
-"meeting.duration.text" = "Wadは最大でこの時間だけ文字起こしします。終了の10分前と最後の1分に警告します。いつでも終了できます。";
+"meeting.duration.hour" = "時間";
+"meeting.duration.text" = "Wadは最大でこの時間だけ文字起こしし、終了の少し前にお知らせします。";
 "meeting.duration.title" = "会議はおよそ何時間ですか？";
 "meeting.twoPeople.hint" = "話している間は右の⌥を押し続けてください。あなたの発言は「User」、相手の発言は「Partner」と表示されます。";
 "meeting.twoPeople" = "同じ部屋に2人";
@@ -226,7 +227,6 @@
 "silence.fix" = "修正…";
 "help.window" = "Wadをチェック";
 "help.microphone" = "マイク";
-"help.microphone.named" = "マイク「%@」";
 "help.microphone.test" = "マイクテスト";
 "help.microphone.testButton" = "テスト";
 "help.microphone.untested" = "まだテストしていません";
