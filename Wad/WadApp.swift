@@ -13,6 +13,10 @@ struct WadApp: App {
                 Text(notice)
                 Divider()
             }
+            if model.isMicrophoneSilent {
+                Button(L10n.t("menu.silence", model.silenceText), action: model.openHelp)
+                Divider()
+            }
             if let update = model.availableUpdate {
                 Button(L10n.t("menu.updateAvailable", update.version.description)) { model.showUpdate() }
                 Divider()
@@ -102,6 +106,7 @@ struct WadApp: App {
             if !model.hasMicrophone || !model.hasAccessibility {
                 Divider()
             }
+            Button(L10n.t("menu.help"), action: model.openHelp)
             Toggle(L10n.t("menu.openAtLogin"), isOn: $model.launchesAtLogin)
             Button(L10n.t("menu.quit"), action: model.quit)
             .keyboardShortcut("q")
@@ -143,7 +148,7 @@ struct WadApp: App {
         switch model.dictationState {
         case .recording: (icon, description) = (MenuBarIcon.recording, L10n.t("icon.recording"))
         case .processing: (icon, description) = (MenuBarIcon.processing, L10n.t("icon.processing"))
-        case .idle where model.notice != nil: (icon, description) = (MenuBarIcon.notice, L10n.t("icon.notice"))
+        case .idle where model.notice != nil || model.isMicrophoneSilent: (icon, description) = (MenuBarIcon.notice, L10n.t("icon.notice"))
         case .idle where model.isEnabled: (icon, description) = (MenuBarIcon.enabled, "Wad")
         case .idle: (icon, description) = (MenuBarIcon.disabled, L10n.t("icon.disabled"))
         }

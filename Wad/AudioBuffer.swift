@@ -30,6 +30,10 @@ final class AudioBuffer {
     /// Gezählt ab Beginn der Aufnahme: was davor liegt, ist freigegeben. `storage[0]` ist dieses Sample.
     private var base = 0
     private var droppedSamples = false
+    /// Der lauteste Wert der ganzen Aufnahme und der des zuletzt angekommenen Stücks, als Betrag.
+    /// Mehr merkt sich der Puffer über den Ton nicht. Daran erkennt Wad ein Mikrofon, das nur Stille liefert.
+    private var loudest: Float = 0
+    private var latest: Float = 0
 
     /// macOS stellt so große Bereiche erst bereit, wenn hineingeschrieben wird. Die Reserve kostet also
     /// nur so viel Arbeitsspeicher, wie tatsächlich gebraucht wird.
@@ -61,16 +65,35 @@ final class AudioBuffer {
         return droppedSamples
     }
 
+    /// Lautester Wert der ganzen Aufnahme (0 … 1). Echte Mikrofone rauschen immer ein wenig, genau 0 heißt: Es kommt nichts an.
+    var peak: Float {
+        lock.lock()
+        defer { lock.unlock() }
+        return loudest
+    }
+
+    /// Lautester Wert des zuletzt angekommenen Stücks, für die Pegelanzeige im Fenster „Wad prüfen“.
+    var recentPeak: Float {
+        lock.lock()
+        defer { lock.unlock() }
+        return latest
+    }
+
     /// Hängt Samples an. Was über die Höchstdauer oder das Fenster hinausgeht, wird verworfen: Der Puffer
     /// kann physisch nicht mehr fassen. Wird vom Audio-Thread aufgerufen.
     func append(_ samples: UnsafeBufferPointer<Float>) {
         guard let source = samples.baseAddress else { return }
+        // Vor der Sperre: Das Mikrofon wartet nie auf einen Leser.
+        var block: Float = 0
+        for sample in samples { block = max(block, abs(sample)) }
         lock.lock()
         defer { lock.unlock() }
         let n = max(0, min(samples.count, limit - storedCount, capacity - (storedCount - base)))
         if n < samples.count, storedCount < limit { droppedSamples = true }
         (storage + (storedCount - base)).update(from: source, count: n)
         storedCount += n
+        latest = block
+        loudest = max(loudest, block)
     }
 
     /// Gibt die Samples ab `start` bis zum aktuellen Ende zum Lesen frei, ohne sie zu kopieren.
@@ -113,6 +136,8 @@ final class AudioBuffer {
         _ = memset_s(storage, bytes, 0, bytes)
         storedCount = 0
         base = 0
+        loudest = 0
+        latest = 0
     }
 
     private var counters: (end: Int, base: Int) {

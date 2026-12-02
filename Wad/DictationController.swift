@@ -105,6 +105,15 @@ final class DictationController {
     var onNotice: ((String) -> Void)?
     /// Ein Meeting endet bald. Gemeldet wird die Restzeit in ganzen Minuten, aufgerundet: 10, dann 1.
     var onTimeWarning: ((_ minutesLeft: Int) -> Void)?
+    /// Nach einer Aufnahme, die für die Stille-Erkennung zählt. `warn`: Jetzt zum ersten Mal seit dem Start warnen.
+    /// Ob gerade nichts ankommt, steht in `isMicrophoneSilent`.
+    var onSilenceCheck: ((_ warn: Bool) -> Void)?
+    /// Kam bei den letzten Aufnahmen nur Stille vom Mikrofon?
+    var isMicrophoneSilent: Bool { silence.isSilent }
+    /// Läuft gerade der Mikrofontest aus dem Fenster „Wad prüfen“? Er wandelt nichts um und fügt nichts ein.
+    var isMicrophoneTest: Bool { testCompletion != nil }
+    /// Pegel des zuletzt angekommenen Tons, 0 … 1, für die Anzeige während des Tests.
+    var microphoneLevel: Float { session?.audio.recentPeak ?? 0 }
     /// Sagt im Hinweis, wo ein nicht eingefügtes Diktat geblieben ist. Ist „Letzte Diktate“ aus, bleibt es nirgends.
     var undeliveredNote: () -> String = { L10n.t("notice.undelivered.kept") }
 
@@ -134,6 +143,10 @@ final class DictationController {
     /// Ein gemeldetes Loslassen, während das System die Taste schon wieder unten sah. Kommt danach
     /// ein Drücken, war das Loslassen echt und nur sehr schnell: ein zackiger Doppeltipp.
     private var unconfirmedRelease: (at: Date, isAlone: Bool)?
+    private var silence = SilenceWatch()
+    /// Der laufende Mikrofontest: wie lange er dauert und wer das Ergebnis bekommt.
+    private var testDuration: TimeInterval = 0
+    private var testCompletion: ((_ peak: Float?) -> Void)?
 
     /// - Parameters:
     ///   - isKeyPhysicallyDown: fragt direkt beim System nach, ob die Taste gerade unten ist.
@@ -156,6 +169,8 @@ final class DictationController {
     /// - Parameter isAlone: Seit dem letzten Loslassen wurde keine andere Taste gedrückt und keine
     ///   andere Sondertaste gehalten. Nur dann kann dieser Druck die zweite Hälfte eines Doppeltipps sein.
     func keyPressed(isAlone: Bool = false) {
+        // Der Mikrofontest hängt nicht an der Taste und endet immer nach seiner festen Dauer.
+        if isMicrophoneTest { return }
         // Im Meeting tippt man nebenher Notizen, und auf deutschen Tastaturen braucht schon das @ die Option-Taste.
         // Ein Meeting endet deshalb nie über die Taste, nur über Menü, Fenster oder die Höchstdauer.
         // Zu zweit markiert die gehaltene Taste nur, wer spricht.
@@ -211,6 +226,21 @@ final class DictationController {
         startRecording(handsFree: true, meeting: true)
     }
 
+    /// Mikrofontest: nimmt `duration` Sekunden auf, mit allen Absicherungen einer Aufnahme, auch dem orangen Punkt
+    /// und dem harten Ende. Umgewandelt und gespeichert wird nichts. `completion` bekommt nur den lautesten Wert,
+    /// danach wird der Ton sofort mit Nullen überschrieben. `nil` heißt: Der Test lief nicht oder wurde abgebrochen.
+    func testMicrophone(duration: TimeInterval, completion: @escaping (_ peak: Float?) -> Void) {
+        guard state != .recording else { return completion(nil) }
+        testDuration = duration
+        testCompletion = completion
+        startRecording(handsFree: true)
+        // Ließ sich das Mikrofon nicht starten, steht der Grund schon im Hinweis.
+        if state != .recording, let completion = testCompletion {
+            testCompletion = nil
+            completion(nil)
+        }
+    }
+
     /// Beendet jede laufende Aufnahme, gehalten oder frei, wie ein gewolltes Ende: Der Rest wird umgewandelt.
     func stopRecording(reason: String) {
         guard state == .recording else { return }
@@ -244,7 +274,7 @@ final class DictationController {
         if !meeting { speakers = nil }
         // Freies Diktieren läuft immer wie „Zwischenablage mit Vorschau“: live und mit grauem Entwurf,
         // egal welcher Modus eingestellt ist. Die Einstellung selbst bleibt dabei unverändert.
-        isLive = handsFree || mode == .live
+        isLive = !isMicrophoneTest && (handsFree || mode == .live)
         isDrafting = isLive && (deliversDrafts || handsFree)
         draftInterval = meeting ? Self.meetingDraftInterval : Self.draftInterval
         nextDraft = Int(draftInterval * AudioBuffer.sampleRate)
@@ -268,6 +298,7 @@ final class DictationController {
     /// - Parameter isAlone: Zwischen Drücken und Loslassen kam keine andere Taste oder Sondertaste dazu.
     ///   Nur dann kann ein zu kurzer Druck die erste Hälfte eines Doppeltipps sein.
     func keyReleased(isAlone: Bool = false) {
+        if isMicrophoneTest { return }
         if isMeeting, let speakers, let session {
             speakers.released(at: session.audio.count, isAlone: isAlone)
             onSpeakerKey?(false)
@@ -308,7 +339,9 @@ final class DictationController {
     func cancel(reason: String) {
         guard state == .recording, let session else { return }
         session.isCancelled = true
+        let test = testCompletion
         stopMicrophone()
+        test?(nil)
         background { session.discard() }
         log.notice("Aufnahme abgebrochen: \(reason, privacy: .public)")
         state = .idle
@@ -324,11 +357,19 @@ final class DictationController {
         keyUpChecks = isHandsFree || isKeyPhysicallyDown() ? 0 : keyUpChecks + 1
         if let speakers, let session { speakers.update(position: session.audio.count) }
         let limit = self.limit
-        let remaining = limit - now().timeIntervalSince(startedAt)
+        let elapsed = now().timeIntervalSince(startedAt)
+        let remaining = limit - elapsed
+        // Ein langes freies Diktat oder Meeting, das nur Stille aufnimmt, meldet sich schon unterwegs.
+        if isHandsFree, !isMicrophoneTest, let session,
+           silence.recordOngoing(elapsed: elapsed, peak: session.audio.peak) {
+            onSilenceCheck?(true)
+        }
         if keyUpChecks >= 2 {
             finish(reason: "Loslassen verpasst, Gegenprüfung")
         } else if remaining <= 0 {
             let wasMeeting = isMeeting
+            // Der Mikrofontest endet immer so, das ist kein Hinweis wert.
+            guard !isMicrophoneTest else { return finish(reason: "Mikrofontest beendet") }
             finish(reason: "Zeitlimit erreicht")
             onNotice?(wasMeeting ? L10n.t("notice.meetingTimeLimit", MeetingText.duration(limit, locale: L10n.shared.locale))
                                  : L10n.t("notice.timeLimit", Int(limit / 60)))
@@ -344,6 +385,7 @@ final class DictationController {
 
     /// Die Höchstdauer der laufenden Aufnahme.
     private var limit: TimeInterval {
+        if isMicrophoneTest { return testDuration }
         if isMeeting { return meetingLimit }
         return isHandsFree ? min(handsFreeLimit, Self.maxDuration) : Self.maxDuration
     }
@@ -380,8 +422,19 @@ private extension DictationController {
     func finish(reason: String, endedAt: Date? = nil) {
         guard state == .recording, let session, let startedAt else { return }
         let duration = (endedAt ?? now()).timeIntervalSince(startedAt)
+        let peak = session.audio.peak
+        let test = testCompletion
         stopMicrophone()
         log.notice("Aufnahme beendet: \(reason, privacy: .public)")
+        if let test {
+            if peak >= SilenceWatch.threshold { silence.heardSound() }
+            background { session.discard() }
+            state = .idle
+            return test(peak)
+        }
+        if duration >= SilenceWatch.minDuration {
+            onSilenceCheck?(silence.record(duration: duration, peak: peak))
+        }
         guard duration >= Self.minDuration else {
             background { session.discard() }
             state = .idle
@@ -404,6 +457,7 @@ private extension DictationController {
     }
 
     func stopMicrophone() {
+        testCompletion = nil
         safetyTimer?.invalidate()
         safetyTimer = nil
         startedAt = nil

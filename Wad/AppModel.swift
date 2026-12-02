@@ -118,6 +118,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var hasAccessibility = Permissions.hasAccessibility
     /// Ob das Sprachmodell bereitsteht. `nil`, solange es noch lädt.
     @Published private(set) var isTranscriberReady: Bool?
+    /// Kam bei den letzten Aufnahmen nur Stille vom Mikrofon (SilenceWatch)? Dann zeigt das Symbol „!“, bis wieder Ton kommt.
+    @Published private(set) var isMicrophoneSilent = false
     /// Kurzer Hinweis oben im Menü, wenn etwas schiefging. Verschwindet nach einigen Sekunden.
     @Published private(set) var notice: String?
     /// Die beiden Verläufe, nur im Arbeitsspeicher (SPEC 2.4).
@@ -150,6 +152,11 @@ final class AppModel: ObservableObject {
     private let preview = PreviewPanel()
     private let updates = UpdateChecker()
     private let updateWindows = UpdateWindows()
+    private let helpWindow = HelpWindow()
+    /// Hat Wad seit dem Start schon gesagt, dass der Mac kein Mikrofon hat? Das Fenster kommt nur einmal.
+    private var hasToldNoMicrophone = false
+    /// Nach dem Neustart für ein neu eingerichtetes Recht öffnet Wad „Wad prüfen“ wieder. Der Wert ist das Recht.
+    private static let helpAfterRelaunchKey = "Wad prüfen nach Neustart"
     /// Ob nach diesem Start „Was ist neu“ kommt. Entschieden ganz am Anfang, bevor Wad Einstellungen anlegt.
     private let showsWhatsNew: Bool
     private static let lastSeenKey = "Zuletzt gestartete Version"
@@ -194,7 +201,8 @@ final class AppModel: ObservableObject {
                                         background: { worker.async(execute: $0) })
         dictation.onStateChange = { [weak self] state in
             guard let self else { return }
-            if state == .recording {
+            // Der Mikrofontest schreibt nirgends hin und lässt den Weg des vorigen Diktats, wie er ist.
+            if state == .recording, !dictation.isMicrophoneTest {
                 // Freies Diktieren immer mit Vorschau, ohne die Einstellung zu ändern (SPEC 1.3).
                 // `isHandsFree` steht schon fest, bevor der Zustand auf „Aufnahme“ wechselt.
                 // Wer gerade im Vorschau-Fenster schreibt, diktiert auch dort hinein, nicht in eine andere App.
@@ -212,10 +220,11 @@ final class AppModel: ObservableObject {
                 }
             }
             if state != .recording, isMeetingRecording { meetingEnd = Date() }
-            preview.isRecording = state == .recording && deliveryMode == .clipboardPreview
+            preview.isRecording = state == .recording && deliveryMode == .clipboardPreview && !dictation.isMicrophoneTest
             if state == .idle { preview.settle() }
             dictationState = state
             isHandsFreeRecording = state == .recording && dictation.isHandsFree && !dictation.isMeeting
+                && !dictation.isMicrophoneTest
             isMeetingRecording = state == .recording && dictation.isMeeting
             keepAwake(state == .recording)
             if state == .idle, quitsWhenIdle { NSApplication.shared.terminate(nil) }
@@ -315,6 +324,17 @@ final class AppModel: ObservableObject {
             self?.show(notice: L10n.t(minutes == 1 ? "notice.meetingLastMinute" : "notice.meetingMinutesLeft", minutes))
             NSSound(named: "Glass")?.play()
         }
+        // Drei stumme Aufnahmen hintereinander: Ton, „!“ am Symbol und ein kleiner Hinweis mit „Beheben …“.
+        // Mitten in einem freien Diktat oder Meeting nimmt Wad niemandem den Fokus, dann bleibt es bei Ton und Menüzeile.
+        dictation.onSilenceCheck = { [weak self] warn in
+            guard let self else { return }
+            isMicrophoneSilent = dictation.isMicrophoneSilent
+            guard warn else { return }
+            log.notice("Vom Mikrofon kommt nur Stille")
+            NSSound(named: "Basso")?.play()
+            guard !dictation.isHandsFree else { return }
+            helpWindow.showAlert(silenceText) { [weak self] in self?.openHelp() }
+        }
         recorder.onMicrophoneLost = { [weak self] in
             self?.dictation.stopUnexpectedly(reason: L10n.t("reason.microphoneLost"))
         }
@@ -331,6 +351,7 @@ final class AppModel: ObservableObject {
             self?.vocabularyWindow.refreshTitle()
             self?.shortcutsPanel.refreshTitle()
             self?.updateWindows.refreshTitle()
+            self?.helpWindow.refreshTitle()
         }
         enableLoginItemOnFirstLaunch()
         // Erst nach dem Start, damit die Menüleiste schon steht, wenn ein Dialog erscheint.
@@ -607,12 +628,80 @@ final class AppModel: ObservableObject {
     }
 
     /// Fragt nacheinander statt gleichzeitig, damit nie zwei Systemdialoge übereinander liegen.
+    /// War der Neustart für ein neu eingerichtetes Recht, kommt danach wieder „Wad prüfen“, beim Mikrofon gleich mit Test.
     private func askForMissingPermissions() {
         Permissions.requestMicrophone { [weak self] granted in
             guard let self else { return }
             hasMicrophone = granted
             if !hasAccessibility { Permissions.requestAccessibility() }
+            if let service = UserDefaults.standard.string(forKey: Self.helpAfterRelaunchKey) {
+                UserDefaults.standard.removeObject(forKey: Self.helpAfterRelaunchKey)
+                openHelp(test: granted && service == Permissions.Service.microphone.rawValue)
+            }
         }
+    }
+
+    /// Menü „Hilfe …“: das Fenster „Wad prüfen“.
+    func openHelp() {
+        openHelp(test: false)
+    }
+
+    private func openHelp(test: Bool) {
+        helpWindow.show(actions: helpActions, test: test)
+    }
+
+    /// „Vom Mikrofon „…“ kommt kein Ton.“
+    var silenceText: String {
+        AudioDevices.defaultInput.map { L10n.t("silence.text", $0.name) } ?? L10n.t("error.noMicrophone")
+    }
+
+    private var helpActions: HelpActions {
+        HelpActions(
+            testMicrophone: { [weak self] duration, completion in
+                guard let self, Permissions.hasMicrophone else { return completion(nil) }
+                dictation.testMicrophone(duration: duration) { [weak self] peak in
+                    guard let self else { return }
+                    isMicrophoneSilent = dictation.isMicrophoneSilent
+                    completion(peak)
+                }
+            },
+            cancelTest: { [weak self] in
+                guard let self, dictation.isMicrophoneTest else { return }
+                dictation.cancel(reason: "Mikrofontest abgebrochen")
+            },
+            microphoneLevel: { [weak self] in self?.dictation.microphoneLevel ?? 0 },
+            hasMicrophonePermission: { Permissions.hasMicrophone },
+            hasAccessibility: { Permissions.hasAccessibility },
+            isModelReady: { [weak self] in self?.isTranscriberReady },
+            isMicrophoneSilent: { [weak self] in self?.isMicrophoneSilent ?? false },
+            resetPermission: { [weak self] service in self?.resetPermission(service) ?? false })
+    }
+
+    /// „Recht neu einrichten“: Wads eigenen Eintrag löschen und neu fragen. Beim Mikrofon fragt macOS erst einen
+    /// neuen Prozess, deshalb startet Wad neu. Bei den Bedienungshilfen öffnet Wad die Systemeinstellungen,
+    /// nach dem Einschalten startet es wie immer selbst neu. Klappt das Löschen nicht, bleiben die Systemeinstellungen.
+    private func resetPermission(_ service: Permissions.Service) -> Bool {
+        let didReset = Permissions.reset(service)
+        switch service {
+        case .microphone where didReset:
+            UserDefaults.standard.set(service.rawValue, forKey: Self.helpAfterRelaunchKey)
+            Permissions.relaunch()
+        case .microphone:
+            Permissions.openMicrophoneSettings()
+        case .accessibility:
+            UserDefaults.standard.set(service.rawValue, forKey: Self.helpAfterRelaunchKey)
+            Permissions.openAccessibilitySettings()
+        }
+        return didReset
+    }
+
+    /// Ohne Mikrofon sagt Wad das ehrlich, einmal pro Start auch als kleines Fenster, sonst oben im Menü.
+    private func tellNoMicrophone() {
+        show(notice: L10n.t("error.noMicrophone"))
+        NSSound(named: "Basso")?.play()
+        guard !hasToldNoMicrophone else { return }
+        hasToldNoMicrophone = true
+        helpWindow.showAlert(L10n.t("error.noMicrophone"), onFix: nil)
     }
 
     private func keyChanged(_ isPressed: Bool, isAlone: Bool) {
@@ -696,6 +785,10 @@ final class AppModel: ObservableObject {
         hasMicrophone = Permissions.hasMicrophone
         guard hasMicrophone else {
             show(notice: L10n.t("notice.noMicrophone"))
+            return false
+        }
+        guard AudioDevices.defaultInput != nil else {
+            tellNoMicrophone()
             return false
         }
         // Lädt das Modell noch, darf trotzdem diktiert werden: Die Umwandlung wartet einfach dahinter.

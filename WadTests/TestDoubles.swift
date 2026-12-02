@@ -33,6 +33,16 @@ final class FakeMicrophone: AudioCapture {
     /// Simuliert Ton vom Mikrofon. Werte ungleich null zählen für die Attrappe als Sprache.
     func deliver(seconds: Double, speech: Bool) {
         let samples = [Float](repeating: speech ? 0.5 : 0, count: Int(seconds * AudioBuffer.sampleRate))
+        deliver(samples)
+    }
+
+    /// Simuliert Rauschen: zufällige Werte bis `amplitude`, wie ein echtes Mikrofon im stillen Raum.
+    func deliverNoise(seconds: Double, amplitude: Float) {
+        var generator = SystemRandomNumberGenerator()
+        deliver((0..<Int(seconds * AudioBuffer.sampleRate)).map { _ in Float.random(in: -amplitude...amplitude, using: &generator) })
+    }
+
+    private func deliver(_ samples: [Float]) {
         samples.withUnsafeBufferPointer { buffer?.append($0) }
         onAudio?()
     }

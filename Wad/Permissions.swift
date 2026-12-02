@@ -41,6 +41,34 @@ enum Permissions {
         NSWorkspace.shared.open(url)
     }
 
+    /// Die zwei Rechte, wie Apples `tccutil` sie nennt.
+    enum Service: String {
+        case microphone = "Microphone"
+        case accessibility = "Accessibility"
+    }
+
+    /// Löscht Wads eigenen Eintrag für dieses Recht, damit macOS neu fragt. Hilft, wenn das Recht zwar erteilt
+    /// aussieht, aber nicht mehr wirkt, etwa nach einem Update. Nur für Wad selbst, nie für andere Apps, und ohne
+    /// Administrator-Passwort. Der einzige fremde Prozess, den Wad je startet, und nur auf Knopfdruck.
+    /// - Returns: `false`, wenn macOS es ablehnte.
+    static func reset(_ service: Service) -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let tccutil = Process()
+        tccutil.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        tccutil.arguments = ["reset", service.rawValue, bundleID]
+        tccutil.standardOutput = FileHandle.nullDevice
+        tccutil.standardError = FileHandle.nullDevice
+        do {
+            try tccutil.run()
+        } catch {
+            log.error("tccutil ließ sich nicht starten: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        tccutil.waitUntilExit()
+        log.notice("Recht \(service.rawValue, privacy: .public) zurückgesetzt: \(tccutil.terminationStatus == 0, privacy: .public)")
+        return tccutil.terminationStatus == 0
+    }
+
     /// Startet Wad als neuen Prozess und beendet den alten, sobald der neue läuft.
     /// Schlägt der Start fehl, bleibt der alte Prozess bestehen.
     static func relaunch() {
