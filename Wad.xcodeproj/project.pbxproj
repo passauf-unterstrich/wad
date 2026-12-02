@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F2A000000000000000002005 /* PermissionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A000000000000000000005 /* PermissionsTests.swift */; };
+		F2A000000000000000002006 /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* Permissions.swift */; };
 		F2A000000000000000001001 /* SilenceWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A000000000000000000001 /* SilenceWatch.swift */; };
 		F2A000000000000000002001 /* SilenceWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A000000000000000000001 /* SilenceWatch.swift */; };
 		F2A000000000000000001002 /* AudioDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A000000000000000000002 /* AudioDevices.swift */; };
@@ -86,6 +88,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		F2A000000000000000000005 /* PermissionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsTests.swift; sourceTree = "<group>"; };
 		F2A000000000000000000001 /* SilenceWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilenceWatch.swift; sourceTree = "<group>"; };
 		F2A000000000000000000002 /* AudioDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDevices.swift; sourceTree = "<group>"; };
 		F2A000000000000000000003 /* HelpWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpWindow.swift; sourceTree = "<group>"; };
@@ -287,6 +290,7 @@
 				E1A000000000000000000003 /* L10nTests.swift */,
 				E1A000000000000000000004 /* TextSpacingTests.swift */,
 				F2A000000000000000000004 /* SilenceWatchTests.swift */,
+				F2A000000000000000000005 /* PermissionsTests.swift */,
 			);
 			path = WadTests;
 			sourceTree = "<group>";
@@ -447,6 +451,8 @@
 				E1A000000000000000000024 /* TextSpacingTests.swift in Sources */,
 				F2A000000000000000002001 /* SilenceWatch.swift in Sources */,
 				F2A000000000000000002004 /* SilenceWatchTests.swift in Sources */,
+				F2A000000000000000002005 /* PermissionsTests.swift in Sources */,
+				F2A000000000000000002006 /* Permissions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

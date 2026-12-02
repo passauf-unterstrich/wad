@@ -255,3 +255,7 @@
 "help.fix.model" = "Wad neu laden";
 "help.copyReport" = "Infos zum Weitergeben kopieren";
 "help.copied" = "Kopiert";
+"menu.accessibilityStale" = "macOS hat die Bedienungshilfen vergessen";
+"menu.renewAccessibility" = "Bedienungshilfen neu einrichten …";
+"accessibility.stale.text" = "macOS hat Wads Bedienungshilfen vergessen. Das passiert manchmal nach einem Update. Richte sie einmal neu ein, danach startet Wad selbst neu.";
+"help.accessibility.stale" = "In den Systemeinstellungen an, wirkt aber nicht. macOS vergisst das manchmal nach einem Update.";

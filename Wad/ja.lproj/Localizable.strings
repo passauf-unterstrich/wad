@@ -255,3 +255,7 @@
 "help.fix.model" = "Wadを再ダウンロード";
 "help.copyReport" = "共有用の情報をコピー";
 "help.copied" = "コピーしました";
+"menu.accessibilityStale" = "macOSがアクセシビリティの許可を忘れました";
+"menu.renewAccessibility" = "アクセシビリティを設定し直す…";
+"accessibility.stale.text" = "macOSがWadのアクセシビリティの許可を忘れました。アップデート後にときどき起こります。もう一度設定すると、Wadは自動的に再起動します。";
+"help.accessibility.stale" = "システム設定ではオンですが、機能していません。アップデート後にmacOSが忘れることがあります。";

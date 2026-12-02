@@ -28,6 +28,18 @@ enum Permissions {
 
     static var hasAccessibility: Bool { AXIsProcessTrusted() }
 
+    /// Merkt sich, dass Wad die Bedienungshilfen schon einmal hatte. Ein einzelner Ja-Wert, nie mehr.
+    static let wasTrustedKey = "Bedienungshilfen einmal erteilt"
+
+    /// Hängt das Recht? macOS bindet es an Wads Signatur. Passt die nicht mehr zum Eintrag, etwa nach einem Wechsel
+    /// zwischen Test- und fertiger Version, steht Wad in den Systemeinstellungen weiter auf „an“, aber es wirkt nicht.
+    /// Daran erkennbar: Wad war schon einmal freigegeben und ist es jetzt nicht. Test- und fertige Version haben
+    /// eigene Bundle-IDs und damit eigene Einstellungen, sie verwechseln sich hier also nicht.
+    static func isAccessibilityStale(isTrusted: Bool, defaults: UserDefaults = .standard) -> Bool {
+        if isTrusted { defaults.set(true, forKey: wasTrustedKey) }
+        return !isTrusted && defaults.bool(forKey: wasTrustedKey)
+    }
+
     /// Zeigt den Systemdialog, der zur Freigabe in den Bedienungshilfen führt. Macht nichts, wenn sie schon erteilt ist.
     static func requestAccessibility() {
         let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String

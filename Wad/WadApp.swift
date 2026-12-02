@@ -98,7 +98,10 @@ struct WadApp: App {
                     Permissions.openMicrophoneSettings()
                 }
             }
-            if !model.hasAccessibility {
+            if model.isAccessibilityStale {
+                Text(L10n.t("menu.accessibilityStale"))
+                Button(L10n.t("menu.renewAccessibility"), action: model.renewAccessibility)
+            } else if !model.hasAccessibility {
                 Button(L10n.t("menu.allowAccessibility")) {
                     Permissions.openAccessibilitySettings()
                 }

@@ -116,6 +116,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var isMeetingRecording = false
     @Published private(set) var hasMicrophone = Permissions.hasMicrophone
     @Published private(set) var hasAccessibility = Permissions.hasAccessibility
+    /// Die Bedienungshilfen waren schon einmal erteilt und wirken jetzt nicht: Das Recht hängt.
+    @Published private(set) var isAccessibilityStale = false
     /// Ob das Sprachmodell bereitsteht. `nil`, solange es noch lädt.
     @Published private(set) var isTranscriberReady: Bool?
     /// Kam bei den letzten Aufnahmen nur Stille vom Mikrofon (SilenceWatch)? Dann zeigt das Symbol „!“, bis wieder Ton kommt.
@@ -392,6 +394,7 @@ final class AppModel: ObservableObject {
             worker.sync { self.transcriber.unload() }
         })
 
+        isAccessibilityStale = Permissions.isAccessibilityStale(isTrusted: hasAccessibility)
         log.notice("Start, Mikrofon: \(self.hasMicrophone, privacy: .public), Bedienungshilfen: \(self.hasAccessibility, privacy: .public)")
         if hasAccessibility { hotkey.start() } else { waitForAccessibility() }
         askForMissingPermissions()
@@ -633,7 +636,14 @@ final class AppModel: ObservableObject {
         Permissions.requestMicrophone { [weak self] granted in
             guard let self else { return }
             hasMicrophone = granted
-            if !hasAccessibility { Permissions.requestAccessibility() }
+            // Hängt das Recht, hilft keine neue Frage, nur ein frischer Eintrag. Wad erklärt das und wartet auf den Knopf.
+            if isAccessibilityStale {
+                helpWindow.showAlert(L10n.t("accessibility.stale.text"), fixTitle: L10n.t("menu.renewAccessibility")) {
+                    [weak self] in self?.renewAccessibility()
+                }
+            } else if !hasAccessibility {
+                Permissions.requestAccessibility()
+            }
             if let service = UserDefaults.standard.string(forKey: Self.helpAfterRelaunchKey) {
                 UserDefaults.standard.removeObject(forKey: Self.helpAfterRelaunchKey)
                 openHelp(test: granted && service == Permissions.Service.microphone.rawValue)
@@ -672,6 +682,7 @@ final class AppModel: ObservableObject {
             microphoneLevel: { [weak self] in self?.dictation.microphoneLevel ?? 0 },
             hasMicrophonePermission: { Permissions.hasMicrophone },
             hasAccessibility: { Permissions.hasAccessibility },
+            isAccessibilityStale: { [weak self] in self?.isAccessibilityStale ?? false },
             isModelReady: { [weak self] in self?.isTranscriberReady },
             isMicrophoneSilent: { [weak self] in self?.isMicrophoneSilent ?? false },
             resetPermission: { [weak self] service in self?.resetPermission(service) ?? false })
@@ -680,19 +691,25 @@ final class AppModel: ObservableObject {
     /// „Recht neu einrichten“: Wads eigenen Eintrag löschen und neu fragen. Beim Mikrofon fragt macOS erst einen
     /// neuen Prozess, deshalb startet Wad neu. Bei den Bedienungshilfen öffnet Wad die Systemeinstellungen,
     /// nach dem Einschalten startet es wie immer selbst neu. Klappt das Löschen nicht, bleiben die Systemeinstellungen.
-    private func resetPermission(_ service: Permissions.Service) -> Bool {
+    /// - Parameter reopenHelp: nach dem Neustart wieder „Wad prüfen“ zeigen, wenn es von dort kam.
+    @discardableResult
+    private func resetPermission(_ service: Permissions.Service, reopenHelp: Bool = true) -> Bool {
         let didReset = Permissions.reset(service)
+        if reopenHelp, didReset || service == .accessibility {
+            UserDefaults.standard.set(service.rawValue, forKey: Self.helpAfterRelaunchKey)
+        }
         switch service {
-        case .microphone where didReset:
-            UserDefaults.standard.set(service.rawValue, forKey: Self.helpAfterRelaunchKey)
-            Permissions.relaunch()
-        case .microphone:
-            Permissions.openMicrophoneSettings()
-        case .accessibility:
-            UserDefaults.standard.set(service.rawValue, forKey: Self.helpAfterRelaunchKey)
-            Permissions.openAccessibilitySettings()
+        case .microphone where didReset: Permissions.relaunch()
+        case .microphone: Permissions.openMicrophoneSettings()
+        case .accessibility: Permissions.openAccessibilitySettings()
         }
         return didReset
+    }
+
+    /// „Bedienungshilfen neu einrichten …“ aus dem Menü oder dem Hinweis beim Start: derselbe Weg wie in „Wad prüfen“.
+    /// Nach dem Einschalten startet Wad wie immer selbst neu.
+    func renewAccessibility() {
+        resetPermission(.accessibility, reopenHelp: false)
     }
 
     /// Ohne Mikrofon sagt Wad das ehrlich, einmal pro Start auch als kleines Fenster, sonst oben im Menü.
@@ -829,6 +846,7 @@ final class AppModel: ObservableObject {
         guard isTrusted != hasAccessibility else { return }
         log.notice("Bedienungshilfen geändert: \(isTrusted, privacy: .public)")
         hasAccessibility = isTrusted
+        isAccessibilityStale = Permissions.isAccessibilityStale(isTrusted: isTrusted)
         if isTrusted {
             accessibilityTimer?.invalidate()
             // Beobachtet: Tasten-Beobachter liefern erst in einem Prozess Ereignisse, der beim Start

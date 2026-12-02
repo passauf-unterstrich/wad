@@ -14,6 +14,8 @@ struct HelpActions {
     var microphoneLevel: () -> Float
     var hasMicrophonePermission: () -> Bool
     var hasAccessibility: () -> Bool
+    /// Steht Wad in den Systemeinstellungen auf „an“, ohne dass es wirkt?
+    var isAccessibilityStale: () -> Bool
     var isModelReady: () -> Bool?
     var isMicrophoneSilent: () -> Bool
     /// Setzt Wads eigenes Recht zurück und fragt neu. `false`: Das ging nicht, nur die Systemeinstellungen sind offen.
@@ -70,15 +72,16 @@ final class HelpWindow {
     /// Der kleine Hinweis nach drei stummen Aufnahmen, oder wenn der Mac gar kein Mikrofon hat. Er nimmt der App,
     /// in der man gerade schreibt, nicht den Fokus.
     /// - Parameter onFix: `nil` heißt: Es gibt nichts zu beheben, nur „OK“.
-    func showAlert(_ text: String, onFix: (() -> Void)?) {
+    /// - Parameter fixTitle: Aufschrift des Knopfs, der behebt. Ab Werk „Beheben …“.
+    func showAlert(_ text: String, fixTitle: String = L10n.t("silence.fix"), onFix: (() -> Void)?) {
         alert?.close()
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         panel.title = L10n.t("silence.window")
         panel.isReleasedWhenClosed = false
         panel.level = .floating
         let close: () -> Void = { [weak panel] in panel?.close() }
-        let hosting = NSHostingController(rootView: AlertView(text: text, fix: onFix.map { fix in { close(); fix() } },
-                                                              close: close))
+        let hosting = NSHostingController(rootView: AlertView(text: text, fixTitle: fixTitle,
+                                                              fix: onFix.map { fix in { close(); fix() } }, close: close))
         hosting.sizingOptions = .preferredContentSize
         panel.contentViewController = hosting
         panel.center()
@@ -122,6 +125,7 @@ final class HelpCheck: ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var hasMicrophonePermission = false
     @Published private(set) var hasAccessibility = false
+    @Published private(set) var isAccessibilityStale = false
     @Published private(set) var isModelReady: Bool?
     /// Lässt sich die Lautstärke des Mikrofons hochdrehen, weil sie auf null steht oder stummgeschaltet ist?
     @Published private(set) var isTurnedDown = false
@@ -148,6 +152,7 @@ final class HelpCheck: ObservableObject {
         isTurnedDown = device.map(AudioDevices.isTurnedDown) ?? false
         hasMicrophonePermission = actions.hasMicrophonePermission()
         hasAccessibility = actions.hasAccessibility()
+        isAccessibilityStale = actions.isAccessibilityStale()
         isModelReady = actions.isModelReady()
     }
 
@@ -251,7 +256,10 @@ final class HelpCheck: ObservableObject {
         return L10n.t(permissionIsStale ? "help.permission.stale" : "help.granted")
     }
 
-    var accessibilityText: String { L10n.t(hasAccessibility ? "help.granted" : "help.accessibility.missing") }
+    var accessibilityText: String {
+        if hasAccessibility { return L10n.t("help.granted") }
+        return L10n.t(isAccessibilityStale ? "help.accessibility.stale" : "help.accessibility.missing")
+    }
 
     var modelText: String {
         switch isModelReady {
@@ -498,6 +506,7 @@ private final class DeviceListModel: ObservableObject {
 /// Der kleine Hinweis: ein Satz, „Später“ und „Beheben …“, oder nur „OK“.
 private struct AlertView: View {
     let text: String
+    let fixTitle: String
     let fix: (() -> Void)?
     let close: () -> Void
     @ObservedObject private var l10n = L10n.shared
@@ -510,7 +519,7 @@ private struct AlertView: View {
                 Spacer()
                 if let fix {
                     Button(L10n.t("common.later"), action: close).keyboardShortcut(.cancelAction)
-                    Button(L10n.t("silence.fix"), action: fix).keyboardShortcut(.defaultAction)
+                    Button(fixTitle, action: fix).keyboardShortcut(.defaultAction)
                 } else {
                     Button(L10n.t("common.ok"), action: close).keyboardShortcut(.defaultAction)
                 }

@@ -1,7 +1,8 @@
 // AudioBuffer.swift
 // Hält eine Aufnahme als 16-kHz-Mono-Samples ausschließlich im Arbeitsspeicher (SPEC 2.3).
 // Der Speicher wird einmal reserviert und nie vergrößert. So entstehen keine verstreuten Kopien,
-// und wipe() erwischt wirklich jedes Sample.
+// und wipe() erwischt wirklich jedes Sample. Über den Ton selbst merkt sich der Puffer nur zwei Zahlen: den
+// lautesten Wert der Aufnahme und den des letzten Stücks. Daran erkennt Wad ein stummes Mikrofon (SilenceWatch).
 //
 // Gezählt wird immer ab Beginn der Aufnahme. Bei einem normalen Diktat reicht der Speicher für die ganze
 // Höchstdauer. Ein Meeting kann Stunden dauern, drei Stunden wären rund 700 MB. Dort hält der Speicher nur ein
@@ -9,7 +10,7 @@
 // frei gewordene Platz wird mit Nullen überschrieben. So bleibt ein Meeting bei wenigen Megabyte.
 //
 // Gleichzeitigkeit: Das Mikrofon hängt hinten an, während vorne schon umgewandelt wird.
-// Einmal geschriebene Samples ändern sich nie mehr, deshalb schützt die Sperre nur die Zähler,
+// Einmal geschriebene Samples ändern sich nie mehr, deshalb schützt die Sperre nur die Zähler und die zwei Pegel,
 // und Lesen blockiert die Aufnahme nie, auch nicht während einer langen Umwandlung. Lesen und
 // `release(upTo:)` passieren nur auf Wads Hintergrund-Warteschlange, also nie gleichzeitig.
 

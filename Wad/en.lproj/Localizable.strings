@@ -255,3 +255,7 @@
 "help.fix.model" = "Download Wad Again";
 "help.copyReport" = "Copy Info to Share";
 "help.copied" = "Copied";
+"menu.accessibilityStale" = "macOS forgot Wad’s Accessibility permission";
+"menu.renewAccessibility" = "Set Up Accessibility Again…";
+"accessibility.stale.text" = "macOS forgot Wad’s Accessibility permission. This sometimes happens after an update. Set it up once more, and Wad restarts by itself.";
+"help.accessibility.stale" = "On in System Settings, but not working. macOS sometimes forgets it after an update.";
