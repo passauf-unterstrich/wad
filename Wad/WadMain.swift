@@ -13,6 +13,11 @@ enum WadMain {
         showIntelNotice()
         #else
         if MoveToApplications.offerIfNeeded() { return }
+        // whisper.cpp hält den Grafikspeicher des Modells sonst mit einem eigenen Faden „wach“, der alle 5 ms aufwacht,
+        // auch wenn Wad stundenlang nichts tut: gemessen 0,6 % Rechenzeit und rund 180 Aufwecker pro Sekunde im Leerlauf.
+        // Ohne ihn sind es 0,005 % und einer pro Sekunde, dafür dauert ein Stück Umwandlung etwa 20 ms länger.
+        // Muss vor dem Laden des Modells stehen und vor dem ersten weiteren Faden, deshalb hier.
+        setenv("GGML_METAL_NO_RESIDENCY", "1", 1)
         WadApp.main()
         #endif
     }

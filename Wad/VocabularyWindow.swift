@@ -8,6 +8,7 @@ import SwiftUI
 final class VocabularyWindow {
     private var window: NSWindow?
     private var editor: VocabularyEditor?
+    private var closeObserver: NSObjectProtocol?
 
     /// Die Menüsprache hat gewechselt. Den Inhalt zeichnet SwiftUI von selbst neu, nur den Titel nicht.
     func refreshTitle() {
@@ -18,6 +19,7 @@ final class VocabularyWindow {
         NSApp.activate(ignoringOtherApps: true)
         if let window {
             editor?.reload()
+            editor?.startWatching()
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -34,6 +36,9 @@ final class VocabularyWindow {
         // Größe und Platz bleiben bis zum nächsten Öffnen, wie bei jedem Mac-Fenster.
         window.setFrameAutosaveName("Vokabeln")
         window.makeKeyAndOrderFront(nil)
+        // Das Fenster bleibt für das nächste Öffnen erhalten, das Nachsehen in der Datei aber nicht: Zu heißt Ruhe.
+        closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window,
+                                                               queue: .main) { [weak editor] _ in editor?.stopWatching() }
         self.window = window
         self.editor = editor
     }
@@ -56,13 +61,25 @@ final class VocabularyEditor: ObservableObject {
         file = VocabularyFile(text: "")
         reload()
         store.onChange = { [weak self] in self?.reload() }
-        // Wer die Datei nebenher von Hand oder mit einer KI ändert, sieht das hier sofort.
+        startWatching()
+    }
+
+    deinit { stopWatching() }
+
+    /// Wer die Datei nebenher von Hand oder mit einer KI ändert, sieht das im offenen Fenster sofort.
+    func startWatching() {
+        guard timer == nil else { return }
         let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in self?.reloadIfChangedOnDisk() }
+        timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    deinit { timer?.invalidate() }
+    /// Fenster zu: nicht mehr nachsehen. Vorher lief das bis zum Beenden von Wad weiter.
+    func stopWatching() {
+        timer?.invalidate()
+        timer = nil
+    }
 
     func reload() {
         loadedDate = store.modificationDate

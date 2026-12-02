@@ -39,6 +39,8 @@ final class ClipboardWatcher {
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
             self?.check()
         }
+        // Spielraum, damit macOS das Nachsehen mit anderen Aufweckern bündeln kann. Auf eine Viertelsekunde kommt es nicht an.
+        timer?.tolerance = Self.interval / 2
     }
 
     /// Hört auf nachzusehen. Dann liest Wad die Zwischenablage gar nicht mehr.
