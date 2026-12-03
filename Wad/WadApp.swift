@@ -64,13 +64,6 @@ struct WadApp: App {
                 Toggle(L10n.t("menu.spokenPunctuation"), isOn: $model.convertsSpokenPunctuation)
                 Toggle(L10n.t("menu.autoParagraphs"), isOn: $model.autoParagraphs)
             }
-            Picker(L10n.t("menu.handsFreeLimit"), selection: $model.handsFreeMinutes) {
-                Text(L10n.t("menu.minutes", 2)).tag(2)
-                Text(L10n.t("menu.minutes", 5)).tag(5)
-                Text(L10n.t("menu.minutes", 10)).tag(10)
-                Divider()
-                Text(L10n.t("menu.meetingLimit")).tag(AppModel.meetingChoice)
-            }
             Menu(L10n.t("menu.vocabulary")) {
                 Button(L10n.t("menu.vocabulary.correct"), action: model.openCorrection)
                     .keyboardShortcut("w", modifiers: [.control, .option])

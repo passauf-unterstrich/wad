@@ -7,6 +7,8 @@ final class FakeMicrophone: AudioCapture {
     struct StartFailure: Error {}
 
     var failsToStart = false
+    /// Das Fenster nehmen, das Wad verlangt, statt höchstens einer Minute.
+    var realWindow = false
     private(set) var isRunning = false
     private(set) var startCount = 0
     private(set) var buffer: AudioBuffer?
@@ -20,8 +22,8 @@ final class FakeMicrophone: AudioCapture {
         isRunning = true
         self.onAudio = onAudio
         lastMaxDuration = maxDuration
-        // Klein halten: Tests liefern nur wenige Minuten Ton, auch im Meeting.
-        let buffer = AudioBuffer(maxDuration: maxDuration, window: min(window ?? 60, 60))
+        // Klein halten: Tests liefern nur wenige Minuten Ton, auch im Meeting. Langzeittests nehmen das echte Fenster.
+        let buffer = AudioBuffer(maxDuration: maxDuration, window: realWindow ? window : min(window ?? 60, 60))
         self.buffer = buffer
         return buffer
     }

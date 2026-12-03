@@ -168,6 +168,19 @@ final class PreviewPanel {
         if page.pageText.isEmpty { panel?.orderOut(nil) }
     }
 
+    /// Zeigt den Text des zuletzt beendeten Diktats: den offenen Zettel, sonst den neuesten unter „Letzte Diktate“.
+    /// Für den Hinweis nach einem ungewollten Ende. Gibt es nichts zu zeigen, bleibt das Fenster zu.
+    func reveal() {
+        if page.pageText.isEmpty {
+            guard !content.history.isEmpty else { return }
+            content.historyIndex = 0
+        }
+        show()
+    }
+
+    /// Wo das Fenster gerade steht, wenn es zu sehen ist.
+    var visibleFrame: NSRect? { panel?.isVisible == true ? panel?.frame : nil }
+
     /// Schließt das Fenster. Der Zettel kommt unter „Letzte Diktate“, der nächste beginnt leer.
     /// Läuft noch eine Aufnahme, endet sie zuerst, und ihr Text kommt noch mit auf den Zettel.
     func close() {

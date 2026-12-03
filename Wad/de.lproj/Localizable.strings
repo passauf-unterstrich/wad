@@ -32,9 +32,6 @@
 "menu.spokenPunctuation" = "Satzzeichen ansagen";
 "menu.text" = "Text";
 "menu.autoParagraphs" = "Absätze automatisch";
-"menu.handsFreeLimit" = "Höchstdauer freies Diktieren";
-"menu.minutes" = "%ld Minuten";
-"menu.meetingLimit" = "Meeting (Dauer beim Start wählen)";
 "menu.vocabulary" = "Vokabeln";
 "menu.vocabulary.correct" = "Wort korrigieren …";
 "menu.vocabulary.edit" = "Vokabeln bearbeiten …";
@@ -259,3 +256,11 @@
 "menu.renewAccessibility" = "Bedienungshilfen neu einrichten …";
 "accessibility.stale.text" = "macOS hat Wads Bedienungshilfen vergessen. Das passiert manchmal nach einem Update. Richte sie einmal neu ein, danach startet Wad selbst neu.";
 "help.accessibility.stale" = "In den Systemeinstellungen an, wirkt aber nicht. macOS vergisst das manchmal nach einem Update.";
+"notice.stoppedClipboard" = "Aufnahme gestoppt, %@. Dein Text ist in der Zwischenablage.";
+"notice.handsFreeTimeLimit" = "Wad hat die Aufnahme nach %@ sicherheitshalber gestoppt. Da ist vermutlich etwas schiefgelaufen. Dein Text ist in der Zwischenablage.";
+"banner.stopped" = "Aufnahme beendet";
+"banner.silence" = "Kein Ton vom Mikrofon";
+"banner.checkIn" = "Wad nimmt seit %@ auf";
+"banner.checkIn.text" = "Freies Diktat läuft weiter.";
+"banner.stop" = "Beenden";
+"banner.continue" = "Weiter";

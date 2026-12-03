@@ -85,16 +85,12 @@ final class AppModel: ObservableObject {
     @Published var launchesAtLogin = SMAppService.mainApp.status == .enabled {
         didSet { updateLoginItem() }
     }
-    /// Höchstdauer fürs freie Diktieren in Minuten, gemerkt wie die anderen Schalter.
-    /// `meetingChoice` heißt: Freies Diktieren startet ein Meeting, dessen Dauer Wad jedes Mal erfragt.
-    @Published var handsFreeMinutes = UserDefaults.standard.object(forKey: AppModel.handsFreeKey) as? Int ?? 5 {
-        didSet {
-            UserDefaults.standard.set(handsFreeMinutes, forKey: Self.handsFreeKey)
-            applyHandsFreeLimit()
-        }
-    }
+    /// Bis 1.4.0 wählbar: Höchstdauer fürs freie Diktieren. Seit 1.5.0 läuft es bis zum Beenden, mit fester Notbremse.
     private static let handsFreeKey = "Höchstdauer freies Diktieren"
-    static let meetingChoice = 0
+    #if DEBUG
+    /// Nur in der Testversion: Abstand der Stundenfrage in Sekunden, zum schnellen Ausprobieren.
+    private static let debugCheckInKey = "Stundenfrage freies Diktieren (Sekunden)"
+    #endif
     /// Ob die beiden Verläufe mitschreiben (SPEC 1.6). Ausschalten leert den Verlauf sofort.
     /// Gemerkt wie die anderen Schalter, Standard an.
     @Published var keepsDictations = UserDefaults.standard.object(forKey: AppModel.keepsDictationsKey) as? Bool ?? true {
@@ -171,6 +167,9 @@ final class AppModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var accessibilityTimer: Timer?
     private var noticeTimer: Timer?
+    private var menuObserver: NSObjectProtocol?
+    /// Wad's Hinweis oben rechts, etwa nach einem ungewollten Ende.
+    private let banner = Banner()
     /// Hält Bildschirm und Mac wach, solange aufgenommen wird (siehe `keepAwake`).
     private var awakeActivity: NSObjectProtocol?
     /// Der Einfügemodus der laufenden oder zuletzt begonnenen Aufnahme. Ein Wechsel im Menü
@@ -204,6 +203,8 @@ final class AppModel: ObservableObject {
         dictation.onStateChange = { [weak self] state in
             guard let self else { return }
             // Der Mikrofontest schreibt nirgends hin und lässt den Weg des vorigen Diktats, wie er ist.
+            // Das nächste Diktat beginnt, oder das freie Diktat mit offener Stundenfrage endete: Der Hinweis hat sich erledigt.
+            if state == .recording || banner.hasActions { banner.close() }
             if state == .recording, !dictation.isMicrophoneTest {
                 // Freies Diktieren immer mit Vorschau, ohne die Einstellung zu ändern (SPEC 1.3).
                 // `isHandsFree` steht schon fest, bevor der Zustand auf „Aufnahme“ wechselt.
@@ -231,8 +232,13 @@ final class AppModel: ObservableObject {
             keepAwake(state == .recording)
             if state == .idle, quitsWhenIdle { NSApplication.shared.terminate(nil) }
         }
-        applyHandsFreeLimit()
-        dictation.onMeetingRequest = { [weak self] in self?.requestMeeting() }
+        // Die frühere Einstellung „Höchstdauer freies Diktieren“ gibt es nicht mehr. Wer „Meeting“ gewählt hatte,
+        // startet per Doppeltipp jetzt freies Diktieren, ein Meeting gibt es im Menü.
+        UserDefaults.standard.removeObject(forKey: Self.handsFreeKey)
+        #if DEBUG
+        let debugCheckIn = UserDefaults.standard.double(forKey: Self.debugCheckInKey)
+        if debugCheckIn > 0 { dictation.checkInInterval = debugCheckIn }
+        #endif
         dictation.onSpeakerKey = { [weak self] isDown in self?.preview.showSpeaker(isUser: isDown) }
         applyInsertMode()
         dictation.language = language == "auto" ? nil : language
@@ -326,15 +332,37 @@ final class AppModel: ObservableObject {
             self?.show(notice: L10n.t(minutes == 1 ? "notice.meetingLastMinute" : "notice.meetingMinutesLeft", minutes))
             NSSound(named: "Glass")?.play()
         }
+        // Freies Diktat seit einer Stunde: ein leiser Ton und oben rechts die Frage, ob es weitergehen soll.
+        // Bleibt sie offen, ersetzt nach jeder weiteren Stunde eine neue die alte, nie zwei auf einmal.
+        dictation.onCheckIn = { [weak self] elapsed in
+            guard let self else { return }
+            NSSound(named: "Glass")?.play()
+            let duration = MeetingText.duration(elapsed, locale: L10n.shared.locale, style: .full)
+            banner.show(title: L10n.t("banner.checkIn", duration), text: L10n.t("banner.checkIn.text"),
+                        actions: [(L10n.t("banner.stop"), { [weak self] in self?.dictation.stopHandsFree() }),
+                                  (L10n.t("banner.continue"), { [weak self] in self?.dictation.continueHandsFree() })],
+                        below: preview.visibleFrame)
+        }
+        // Endete eine Aufnahme ungewollt, darf man das nicht verpassen: zum Fehlerton (aus `onNotice`) und zur Zeile im Menü ein Hinweis
+        // oben rechts, der stehen bleibt, und das „!“ am Symbol, bis das Menü aufgeht. Ein Klick zeigt den Text.
+        dictation.onUnwantedStop = { [weak self] text in
+            guard let self else { return }
+            keepNotice()
+            banner.show(title: L10n.t("banner.stopped"), text: text, onClick: { [weak self] in self?.preview.reveal() },
+                        below: preview.visibleFrame)
+        }
         // Drei stumme Aufnahmen hintereinander: Ton, „!“ am Symbol und ein kleiner Hinweis mit „Beheben …“.
-        // Mitten in einem freien Diktat oder Meeting nimmt Wad niemandem den Fokus, dann bleibt es bei Ton und Menüzeile.
+        // Mitten in einem freien Diktat oder Meeting nimmt Wad niemandem den Fokus: Dann kommt der Hinweis oben rechts.
         dictation.onSilenceCheck = { [weak self] warn in
             guard let self else { return }
             isMicrophoneSilent = dictation.isMicrophoneSilent
             guard warn else { return }
             log.notice("Vom Mikrofon kommt nur Stille")
             NSSound(named: "Basso")?.play()
-            guard !dictation.isHandsFree else { return }
+            guard !dictation.isHandsFree else {
+                return banner.show(title: L10n.t("banner.silence"), text: silenceText,
+                                   onClick: { [weak self] in self?.openHelp() }, below: preview.visibleFrame)
+            }
             helpWindow.showAlert(silenceText) { [weak self] in self?.openHelp() }
         }
         recorder.onMicrophoneLost = { [weak self] in
@@ -585,16 +613,25 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Der Hinweis bleibt oben im Menü und als „!“ am Symbol, bis man das Menü öffnet.
+    private func keepNotice() {
+        noticeTimer?.invalidate()
+        noticeTimer = nil
+        guard menuObserver == nil else { return }
+        menuObserver = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil,
+                                                              queue: .main) { [weak self] _ in
+            guard let self, let observer = menuObserver else { return }
+            NotificationCenter.default.removeObserver(observer)
+            menuObserver = nil
+            // Erst nach dem Öffnen weg, damit man ihn im offenen Menü noch liest.
+            show(notice: notice ?? "")
+        }
+    }
+
     /// Legt einen Eintrag aus einem Verlauf wieder in die Zwischenablage.
     func copyToClipboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-    }
-
-    private func applyHandsFreeLimit() {
-        dictation.handsFreeStartsMeeting = handsFreeMinutes == Self.meetingChoice
-        let minutes = handsFreeMinutes > 0 ? handsFreeMinutes : 5
-        dictation.handsFreeLimit = TimeInterval(min(minutes * 60, Int(DictationController.maxDuration)))
     }
 
     private func applyInsertMode() {

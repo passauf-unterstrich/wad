@@ -666,12 +666,13 @@ enum MeetingText {
     }
 
     /// „47 Min.“, „1 Std., 30 Min.“, in der Menüsprache.
-    static func duration(_ seconds: TimeInterval, locale: Locale) -> String {
+    static func duration(_ seconds: TimeInterval, locale: Locale,
+                         style: DateComponentsFormatter.UnitsStyle = .short) -> String {
         let formatter = DateComponentsFormatter()
         var calendar = Calendar.current
         calendar.locale = locale
         formatter.calendar = calendar
-        formatter.unitsStyle = .short
+        formatter.unitsStyle = style
         formatter.allowedUnits = [.hour, .minute]
         return formatter.string(from: seconds) ?? ""
     }

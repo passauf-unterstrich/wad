@@ -32,9 +32,6 @@
 "menu.spokenPunctuation" = "句読点を声で入力";
 "menu.text" = "テキスト";
 "menu.autoParagraphs" = "自動で段落分け";
-"menu.handsFreeLimit" = "ハンズフリーの制限時間";
-"menu.minutes" = "%ld分";
-"menu.meetingLimit" = "会議（開始時に長さを選択）";
 "menu.vocabulary" = "単語リスト";
 "menu.vocabulary.correct" = "単語を修正…";
 "menu.vocabulary.edit" = "単語リストを編集…";
@@ -259,3 +256,11 @@
 "menu.renewAccessibility" = "アクセシビリティを設定し直す…";
 "accessibility.stale.text" = "macOSがWadのアクセシビリティの許可を忘れました。アップデート後にときどき起こります。もう一度設定すると、Wadは自動的に再起動します。";
 "help.accessibility.stale" = "システム設定ではオンですが、機能していません。アップデート後にmacOSが忘れることがあります。";
+"notice.stoppedClipboard" = "%@、録音を停止しました。テキストはクリップボードにあります。";
+"notice.handsFreeTimeLimit" = "安全のため、Wadは%@で録音を停止しました。何か問題が起きた可能性があります。テキストはクリップボードにあります。";
+"banner.stopped" = "録音が終了しました";
+"banner.silence" = "マイクから音が届いていません";
+"banner.checkIn" = "Wadは%@録音しています";
+"banner.checkIn.text" = "ハンズフリー音声入力は続いています。";
+"banner.stop" = "終了";
+"banner.continue" = "続ける";

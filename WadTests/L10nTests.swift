@@ -103,7 +103,7 @@ final class L10nTests: XCTestCase {
 
     func testInsertsValues() {
         L10n.shared.language = .de
-        XCTAssertEqual(L10n.t("menu.minutes", 5), "5 Minuten")
+        XCTAssertEqual(L10n.t("notice.meetingMinutesLeft", 5), "Meeting: noch 5 Minuten, dann endet das Mitschreiben")
         XCTAssertEqual(L10n.t("shortcuts.taken", "⌘⇧F", "Vollbild"), "⌘⇧F ist schon für „Vollbild“ vergeben.")
     }
 

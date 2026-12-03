@@ -32,9 +32,6 @@
 "menu.spokenPunctuation" = "Spoken Punctuation";
 "menu.text" = "Text";
 "menu.autoParagraphs" = "Automatic Paragraphs";
-"menu.handsFreeLimit" = "Hands-Free Time Limit";
-"menu.minutes" = "%ld Minutes";
-"menu.meetingLimit" = "Meeting (choose length at start)";
 "menu.vocabulary" = "Vocabulary";
 "menu.vocabulary.correct" = "Correct Word…";
 "menu.vocabulary.edit" = "Edit Vocabulary…";
@@ -259,3 +256,11 @@
 "menu.renewAccessibility" = "Set Up Accessibility Again…";
 "accessibility.stale.text" = "macOS forgot Wad’s Accessibility permission. This sometimes happens after an update. Set it up once more, and Wad restarts by itself.";
 "help.accessibility.stale" = "On in System Settings, but not working. macOS sometimes forgets it after an update.";
+"notice.stoppedClipboard" = "Recording stopped %@. Your text is on the clipboard.";
+"notice.handsFreeTimeLimit" = "Wad stopped the recording after %@ to be safe. Something probably went wrong. Your text is on the clipboard.";
+"banner.stopped" = "Recording ended";
+"banner.silence" = "No sound from the microphone";
+"banner.checkIn" = "Wad has been recording for %@";
+"banner.checkIn.text" = "Hands-free dictation keeps running.";
+"banner.stop" = "Stop";
+"banner.continue" = "Continue";

@@ -154,15 +154,17 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .recording, "Beim freien Diktieren zählt die Taste nicht")
     }
 
-    func testKeyPressStopsHandsFree() {
+    func testTapStopsHandsFreeOnRelease() {
         controller.startHandsFree()
         microphone.deliver(seconds: 3, speech: true)
         clock += 3
-        controller.keyPressed()
+        controller.keyPressed(isAlone: true)
+        XCTAssertEqual(controller.state, .recording, "Erst das Loslassen zeigt, ob es ein sauberer Tipp war")
+        clock += 0.1
+        controller.keyReleased(isAlone: true)
         XCTAssertEqual(controller.state, .idle)
         XCTAssertEqual(inserted, ["Stück 2"], "Stück 1 war der graue Entwurf, der nie eingefügt wird")
-        release()
-        XCTAssertEqual(microphone.startCount, 1, "Der Druck zum Stoppen startet keine neue Aufnahme")
+        XCTAssertEqual(microphone.startCount, 1, "Der Tipp zum Stoppen startet keine neue Aufnahme")
     }
 
     // MARK: Doppeltipp
@@ -232,7 +234,7 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .recording, "Ein dritter Tipp direkt danach stoppt nicht")
         XCTAssertTrue(controller.isHandsFree)
         clock += DictationController.minHandsFreeBeforeStop
-        controller.keyPressed(isAlone: true)
+        tap()
         XCTAssertFalse(controller.isHandsFree)
         XCTAssertNotEqual(controller.state, .recording)
     }
@@ -240,8 +242,8 @@ final class DictationControllerTests: XCTestCase {
     func testNoRestartRightAfterStop() {
         controller.startHandsFree()
         clock += 2
-        controller.keyPressed(isAlone: true)
-        release()
+        tap()
+        XCTAssertFalse(controller.isHandsFree)
         clock += 0.1
         tap()
         clock += 0.1
@@ -541,28 +543,6 @@ final class DictationControllerTests: XCTestCase {
         controller.checkSafeguards()
         XCTAssertEqual(controller.state, .recording, "Wer im Meeting ein @ tippt, beendet es nicht")
         controller.stopRecording(reason: "Meeting beendet")
-        XCTAssertEqual(controller.state, .idle)
-    }
-
-    func testMeetingLimitChoiceAsksForTheDurationInsteadOfRecording() {
-        var requests = 0
-        controller.onMeetingRequest = { requests += 1 }
-        controller.handsFreeStartsMeeting = true
-        controller.startHandsFree()
-        XCTAssertEqual(requests, 1)
-        XCTAssertEqual(controller.state, .idle, "Ohne gewählte Dauer nimmt Wad nichts auf")
-
-        // Auch per Doppeltipp.
-        clock += 2
-        keyIsDown = true
-        controller.keyPressed(isAlone: true)
-        clock += 0.1
-        keyIsDown = false
-        controller.keyReleased(isAlone: true)
-        clock += 0.1
-        keyIsDown = true
-        controller.keyPressed(isAlone: true)
-        XCTAssertEqual(requests, 2)
         XCTAssertEqual(controller.state, .idle)
     }
 
