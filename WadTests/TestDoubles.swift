@@ -60,6 +60,11 @@ final class FakeTranscriber: Transcriber {
     /// Eigene Texte für die Stücke. Ohne sie gibt es nummerierte.
     var texts: [String] = []
     var detectedLanguage = "de"
+    /// Sprachoffen: Whispers Schätzung für jedes Stück der Reihe nach. Fehlt eine, gibt es keine.
+    var languageScores: [[String: Float]] = []
+    /// Wie viele Samples die Spracherkennung jeweils bekam, und ob sie alle ungleich null waren (nur Sprache).
+    private(set) var detectionLengths: [Int] = []
+    private(set) var detectionHeardOnlySpeech: [Bool] = []
 
     func speechSegments(in samples: UnsafeBufferPointer<Float>, threshold: Float?) -> [Range<Int>] {
         thresholds.append(threshold)
@@ -81,5 +86,12 @@ final class FakeTranscriber: Transcriber {
         languages.append(language)
         let index = chunkLengths.count - 1
         return Transcription(text: index < texts.count ? texts[index] : "Stück \(chunkLengths.count)", language: detectedLanguage)
+    }
+
+    func languageProbabilities(in samples: UnsafeBufferPointer<Float>) -> [String: Float] {
+        detectionLengths.append(samples.count)
+        detectionHeardOnlySpeech.append(!samples.contains(0))
+        let index = detectionLengths.count - 1
+        return index < languageScores.count ? languageScores[index] : [:]
     }
 }

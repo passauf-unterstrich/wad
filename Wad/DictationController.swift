@@ -57,9 +57,11 @@ final class DictationController {
 
     /// Gilt ab der nächsten Aufnahme, eine laufende behält ihren Modus.
     var mode = Mode.live
-    /// Sprache fürs Modell, z. B. „de“. `nil` erkennt sie zu Beginn jedes Diktats selbst (SPEC 1.5).
+    /// Sprache fürs Modell, z. B. „de“. `nil` heißt sprachoffen: Wad erkennt sie für jedes Stück selbst (SPEC 1.5).
     /// Gilt wie `mode` ab der nächsten Aufnahme.
     var language: String?
+    /// Sprachoffen: die zuletzt erkannte Sprache, damit auch ein kurzes Diktat in der richtigen landet.
+    let languageMemory = LanguageMemory()
     /// Absätze automatisch: Leerzeilen an langen Sprechpausen. Gilt wie `language` ab der nächsten Aufnahme.
     var autoParagraphs = false
     /// „Satzzeichen ansagen“: Ein angesagtes „Punkt“ an einer Stückgrenze setzt den Punkt, nicht Whisper.
@@ -297,7 +299,7 @@ final class DictationController {
         session = DictationSession(audio: audio, transcriber: transcriber, language: language,
                                    vocabularyHint: vocabularyHint(), autoParagraphs: autoParagraphs,
                                    spokenPunctuation: spokenPunctuation, isMeeting: meeting,
-                                   speakers: meeting ? speakers : nil)
+                                   speakers: meeting ? speakers : nil, memory: languageMemory)
         if !meeting { speakers = nil }
         // Freies Diktieren läuft immer wie „Zwischenablage mit Vorschau“: live und mit grauem Entwurf,
         // egal welcher Modus eingestellt ist. Die Einstellung selbst bleibt dabei unverändert.

@@ -21,6 +21,10 @@ protocol Transcriber: AnyObject {
     ///   - thorough: gründlicher und langsamer: Das Modell verfolgt mehrere Lesarten gleichzeitig (Meeting).
     func transcribe(_ samples: UnsafeBufferPointer<Float>, language: String?, prompt: String?,
                     thorough: Bool) throws -> Transcription
+
+    /// Wie wahrscheinlich jede Sprache ist, nach Kürzel wie „de“, zusammen 1. Leer, wenn es nicht geht.
+    /// Schaut höchstens auf die ersten 30 Sekunden.
+    func languageProbabilities(in samples: UnsafeBufferPointer<Float>) -> [String: Float]
 }
 
 extension Transcriber {

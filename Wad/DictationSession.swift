@@ -16,7 +16,18 @@ final class DictationSession {
     /// Richtige Schreibweisen aus der Vokabelliste, die das Modell vorab als Hinweis bekommt.
     private let vocabularyHint: String?
     private var offset = 0
+    /// Die Sprache fürs Modell. Fest gewählt oder, sprachoffen, die zuletzt erkannte.
     private var language: String?
+    /// Sprachoffen: Wad bestimmt die Sprache jedes Stücks selbst (`LanguageGuess`).
+    private let detectsLanguage: Bool
+    private let guess: LanguageGuess
+    /// Sprachoffen: die zuletzt erkannte Sprache über Diktate hinweg. Ein Diktat fängt mit ihr an.
+    private let memory: LanguageMemory?
+    /// In welcher Sprache das letzte Stück geschrieben ist. Wechselt die Sprache, bekommt das Modell das vorige
+    /// Stück nicht als Zusammenhang mit, sonst übersetzt es gern in dessen Sprache.
+    private var textLanguage: String?
+    /// Für die Spracherkennung reicht so viel Sprache. Whisper schaut ohnehin nur auf 30 Sekunden.
+    static let detectionWindow = Int(30 * AudioBuffer.sampleRate)
     /// Die fertigen Stücke, jedes mit seinem Trenner davor (nichts, Leerzeichen oder Leerzeile).
     private var texts: [String] = []
     /// Absätze automatisch: an langen Pausen eine Leerzeile, dazu Anrede und Grußformel auf eigene Zeilen.
@@ -48,13 +59,18 @@ final class DictationSession {
     /// gründlich um, bis es aufgeholt hat. So läuft auch auf einem langsamen Mac nie Ton über.
     static let thoroughBacklog = Int(45 * AudioBuffer.sampleRate)
 
-    /// - Parameter language: fest gewählte Sprache wie „de“. `nil` erkennt sie am ersten Stück.
+    /// - Parameters:
+    ///   - language: fest gewählte Sprache wie „de“. `nil` heißt sprachoffen: Wad erkennt sie für jedes Stück neu.
+    ///   - memory: sprachoffen die zuletzt erkannte Sprache, mit der das Diktat anfängt und die es fortschreibt.
     init(audio: AudioBuffer, transcriber: Transcriber, language: String? = nil, vocabularyHint: String? = nil,
          autoParagraphs: Bool = false, spokenPunctuation: Bool = false, isMeeting: Bool = false,
-         speakers: SpeakerTrack? = nil) {
+         speakers: SpeakerTrack? = nil, memory: LanguageMemory? = nil, guess: LanguageGuess = .standard) {
         self.audio = audio
         self.transcriber = transcriber
-        self.language = language
+        detectsLanguage = language == nil
+        self.memory = language == nil ? memory : nil
+        self.guess = guess
+        self.language = language ?? memory?.last
         self.vocabularyHint = vocabularyHint
         // Ein Meeting bekommt immer Absätze, sonst wird aus drei Stunden ein einziger Block. Angesagt werden
         // Satzzeichen dort nie, also setzt Wad sie selbst.
@@ -68,10 +84,12 @@ final class DictationSession {
     /// Der ganze Text des Diktats, Stücke verbunden wie beim Einfügen.
     var fullText: String { texts.reduce("", TextSpacing.join) }
 
-    /// Der Zusammenhang fürs Modell: Vokabeln, bei Chinesisch der Hinweis auf Kurzzeichen, das vorige Stück.
-    /// Ein zurückgehaltener Punkt fehlt darin, so schreibt Whisper einen angefangenen Satz eher weiter.
-    private var prompt: String? {
-        let previous = texts.last?.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Der Zusammenhang fürs Modell: Vokabeln, bei Chinesisch der Hinweis auf Kurzzeichen, das vorige Stück,
+    /// dieses nur in derselben Sprache. Ein zurückgehaltener Punkt fehlt darin, so schreibt Whisper einen
+    /// angefangenen Satz eher weiter.
+    private func prompt(for language: String?) -> String? {
+        let sameLanguage = textLanguage == nil || textLanguage == language
+        let previous = sameLanguage ? texts.last?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         let parts = [vocabularyHint, language == "zh" ? Self.simplifiedChineseHint : nil, previous].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -128,7 +146,8 @@ final class DictationSession {
         audio.withSamples(from: offset) { open -> String? in
             let speech = speechSegments(in: open)
             guard ChunkPlanner.containsSpeech(speech) else { return nil }
-            return (try? transcriber.transcribe(open, language: language, prompt: prompt).text).map(tidied)
+            return (try? transcriber.transcribe(open, language: language, prompt: prompt(for: language)).text)
+                .map(tidied)
         }
     }
 
@@ -157,12 +176,18 @@ final class DictationSession {
         for (index, group) in groups.enumerated() {
             let chunk = UnsafeBufferPointer(rebasing: open[group.range])
             let thorough = isMeeting && open.count - group.range.lowerBound <= Self.thoroughBacklog
-            guard let result = try? transcriber.transcribe(chunk, language: language, prompt: prompt, thorough: thorough),
+            let chunkLanguage = detectsLanguage ? detectLanguage(in: open, range: group.range, speech: speechInChunk)
+                                                : language
+            guard let result = try? transcriber.transcribe(chunk, language: chunkLanguage,
+                                                           prompt: prompt(for: chunkLanguage), thorough: thorough),
                   !result.text.isEmpty else { continue }
 
-            language = language ?? result.language
+            let resolved = chunkLanguage ?? result.language
+            language = resolved
+            memory?.last = resolved
             let text = tidied(result.text)
             guard !text.isEmpty else { continue }
+            defer { textLanguage = resolved }
 
             // Erst entscheiden, ob der Punkt vom letzten Stück bleibt. Wenn ja, klebt er am letzten Wort und kommt
             // vor dieses Stück. Wenn nein, zählt er auch nicht als Satz für die Absätze.
@@ -213,6 +238,27 @@ final class DictationSession {
     private func tidied(_ text: String) -> String {
         let text = isMeeting ? MeetingCleanup.cleaned(text) : text
         return TextSpacing.separatingSentences(PausePunctuation.removingEllipses(text))
+    }
+
+    /// Sprachoffen: die Sprache eines Stücks. Whisper hört dafür nur das Gesprochene darin, ohne die Pausen, die
+    /// seine Schätzung sonst verwässern. Die Kopie wird danach sofort mit Nullen überschrieben (SPEC 2.3).
+    private func detectLanguage(in open: UnsafeBufferPointer<Float>, range: Range<Int>, speech: [Range<Int>]) -> String? {
+        let parts = speech.map { $0.clamped(to: range) }.filter { !$0.isEmpty }
+        let spoken = parts.reduce(0) { $0 + $1.count }
+        guard spoken > 0 else { return language }
+        var samples = [Float]()
+        samples.reserveCapacity(min(spoken, Self.detectionWindow))
+        for part in parts where samples.count < Self.detectionWindow {
+            samples.append(contentsOf: open[part].prefix(Self.detectionWindow - samples.count))
+        }
+        defer {
+            samples.withUnsafeMutableBytes { bytes in
+                guard let base = bytes.baseAddress else { return }
+                _ = memset_s(base, bytes.count, 0, bytes.count)
+            }
+        }
+        let probabilities = samples.withUnsafeBufferPointer { transcriber.languageProbabilities(in: $0) }
+        return guess.choose(probabilities: probabilities, speech: spoken, current: language)
     }
 
     private func speechSegments(in samples: UnsafeBufferPointer<Float>) -> [Range<Int>] {

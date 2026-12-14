@@ -24,7 +24,7 @@ enum MenuLanguage: String, CaseIterable {
     static let inputLanguageKey = "Sprache"
     /// Die wählbaren Eingabesprachen: Kürzel aus der Sprachtabelle von whisper.cpp. Die Namen stehen als
     /// „language.<Kürzel>“ in den Texten.
-    static let inputLanguages = ["de", "en", "fr", "es", "ja", "fi", "zh", "sw"]
+    static let inputLanguages = ["de", "en", "fr", "es", "nl", "ja", "fi", "zh", "sw"]
 
     /// Alle Einstellungen, die eine Wad-Version vor 1.3.0 angelegt haben kann. Bewusst diese feste Liste und nicht
     /// „gibt es irgendwelche Einstellungen“: macOS legt selbst welche an, auch bei einer frischen Installation.

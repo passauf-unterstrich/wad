@@ -27,7 +27,7 @@ final class L10nTests: XCTestCase {
 
     func testFreshInstallListensInTheLanguageOfTheMac() {
         for (preferred, expected) in [("de-DE", "de"), ("en-US", "en"), ("fr-CH", "fr"), ("es-419", "es"), ("ja-JP", "ja"),
-                                      ("fi-FI", "fi"), ("zh-Hans-CN", "zh"), ("zh-Hant-TW", "zh"), ("sw-KE", "sw")] {
+                                      ("fi-FI", "fi"), ("zh-Hans-CN", "zh"), ("zh-Hant-TW", "zh"), ("sw-KE", "sw"), ("nl-NL", "nl"), ("nl-BE", "nl")] {
             defaults.removePersistentDomain(forName: suite)
             XCTAssertEqual(MenuLanguage.resolve(in: defaults, preferred: [preferred]), .en, "Das Menü bleibt Englisch")
             XCTAssertEqual(defaults.string(forKey: MenuLanguage.inputLanguageKey), expected, preferred)
@@ -141,7 +141,7 @@ final class L10nTests: XCTestCase {
     }
 
     func testEveryInputLanguageHasAName() {
-        for code in ["de", "en", "fr", "es", "ja", "fi", "zh", "sw", "auto"] {
+        for code in ["de", "en", "fr", "es", "nl", "ja", "fi", "zh", "sw", "auto"] {
             for language in MenuLanguage.allCases {
                 XCTAssertNotNil(L10n.shared.table(for: language)["language.\(code)"], "\(language.rawValue): \(code)")
             }

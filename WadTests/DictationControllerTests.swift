@@ -417,6 +417,7 @@ final class DictationControllerTests: XCTestCase {
     }
 
     func testLiveChunksShareLanguageAndContext() {
+        controller.languageMemory.last = nil     // sonst finge Wad mit der Sprache dieses Mac an
         controller.keyPressed()
         microphone.deliver(seconds: 11, speech: true)
         microphone.deliver(seconds: 1, speech: false)

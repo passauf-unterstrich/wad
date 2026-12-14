@@ -186,6 +186,17 @@ final class TextSpacingTests: XCTestCase {
 
     // MARK: Angesagte Satzzeichen (1.3.1)
 
+    func testDutchSpokenPunctuation() {
+        XCTAssertEqual(SpokenPunctuation.apply(to: "Dat is goed komma dan gaan we punt"), "Dat is goed, dan gaan we.")
+        XCTAssertEqual(SpokenPunctuation.apply(to: "Hoe gaat het vraagteken goed uitroepteken"), "Hoe gaat het? Goed!")
+        XCTAssertEqual(SpokenPunctuation.apply(to: "Boodschappen dubbele punt melk"), "Boodschappen: melk")
+        XCTAssertEqual(SpokenPunctuation.apply(to: "Hallo nieuwe regel hoe gaat het"), "Hallo\nHoe gaat het")
+        XCTAssertEqual(SpokenPunctuation.apply(to: "Hallo. Nieuwe alinea. Hoe gaat het?"), "Hallo.\n\nHoe gaat het?")
+        for text in ["Dat is het punt.", "Het belangrijke punt is dit.", "Punt voor punt.", "Om punt 12 uur."] {
+            XCTAssertEqual(SpokenPunctuation.apply(to: text), text)
+        }
+    }
+
     func testSpokenPunctuationBecomesMarks() {
         XCTAssertEqual(SpokenPunctuation.apply(to: "Das ist gut Komma dann gehen wir Punkt"), "Das ist gut, dann gehen wir.")
         XCTAssertEqual(SpokenPunctuation.apply(to: "Das ist gut, Komma, dann gehen wir. Punkt."), "Das ist gut, dann gehen wir.")
@@ -286,6 +297,28 @@ final class TextSpacingTests: XCTestCase {
             var planner = ParagraphPlanner()
             XCTAssertEqual(planner.layout(text, after: nil, pause: 0), expected)
         }
+    }
+
+    func testDutchGreetingsAndClosings() {
+        let cases = [
+            ("Beste Anna, hoe gaat het? Ik wilde iets vragen. Kom je morgen?",
+             "Beste Anna,\n\nhoe gaat het? Ik wilde iets vragen. Kom je morgen?"),
+            ("Hoi Sanne, ik ben er zo. Tot zo. Neem koffie mee.", "Hoi Sanne,\n\nik ben er zo. Tot zo. Neem koffie mee."),
+            ("Kom je morgen? Groetjes, Linus", "Kom je morgen?\n\nGroetjes\nLinus"),
+            ("Ik kom langs. Tot morgen. Met vriendelijke groet, Anna.",
+             "Ik kom langs. Tot morgen.\n\nMet vriendelijke groet\nAnna"),
+            ("Dat is alles. Bedankt.", "Dat is alles. Bedankt."),
+        ]
+        for (text, expected) in cases {
+            var planner = ParagraphPlanner()
+            XCTAssertEqual(planner.layout(text, after: nil, pause: 0), expected)
+        }
+    }
+
+    func testClosingAtTheStartIsNoGreeting() {
+        var planner = ParagraphPlanner()
+        XCTAssertEqual(planner.layout("Beste Grüße, Anna. Das ist schön. Wirklich.", after: nil, pause: 0),
+                       "Beste Grüße, Anna. Das ist schön. Wirklich.")
     }
 
     func testBrandNamesAreNoClosing() {

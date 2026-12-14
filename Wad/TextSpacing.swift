@@ -83,15 +83,15 @@ enum SpokenPunctuation {
             + "|gänsefüßchen unten|gänsefüßchen auf", SpokenPunctuation.openingQuote),
         ("anführungszeichen oben|anführungszeichen zu|anführungsstriche oben|anführungsstriche zu"
             + "|gänsefüßchen oben|gänsefüßchen zu", SpokenPunctuation.closingQuote),
-        ("neuer absatz|new paragraph", "\n\n"),
+        ("neuer absatz|new paragraph|nieuwe alinea", "\n\n"),
         ("absatz", "\n\n"),
-        ("neue zeile|new line|newline", "\n"),
-        ("ausrufezeichen|exclamation mark|exclamation point", "!"),
-        ("fragezeichen|question mark", "?"),
-        ("doppelpunkt|colon", ":"),
-        ("semikolon|strichpunkt|semicolon", ";"),
+        ("neue zeile|new line|newline|nieuwe regel", "\n"),
+        ("ausrufezeichen|exclamation mark|exclamation point|uitroepteken", "!"),
+        ("fragezeichen|question mark|vraagteken", "?"),
+        ("doppelpunkt|colon|dubbele punt", ":"),
+        ("semikolon|strichpunkt|semicolon|puntkomma", ";"),
         ("komma|comma", ","),
-        ("punkt|full stop|period", "."),
+        ("punkt|full stop|period|punt", "."),
     ]
 
     static let openingQuote = "„"
@@ -103,6 +103,7 @@ enum SpokenPunctuation {
         "kein", "keine", "keinen", "keinem", "dieser", "diesen", "diesem", "jeder", "jeden", "jedem",
         "welcher", "welchen", "welchem", "zum", "am", "im", "beim", "vom", "für", "pro",
         "a", "an", "the", "this", "that", "every", "each", "one", "per",
+        "de", "een", "dit", "deze", "elk", "elke", "ieder", "iedere", "geen", "voor",
     ]
 
     private static let pattern: NSRegularExpression = {
@@ -134,7 +135,7 @@ enum SpokenPunctuation {
             let mark = commands[group - 2].mark
             let before = source.substring(to: match.range.location)
             let after = source.substring(from: NSMaxRange(match.range))
-            if isRealWord(before: before, after: after) { continue }
+            if isRealWord(before: before, after: after, mark: mark) { continue }
 
             appendSource(upTo: match.range.location)
             let marksBefore = source.substring(with: match.range(at: 1)).filter { !$0.isWhitespace }
@@ -188,20 +189,23 @@ enum SpokenPunctuation {
     }
 
     /// „der Punkt“, „den wichtigsten Punkt“, „Punkt 12“, „Punkt für Punkt“: kein Befehl.
-    private static func isRealWord(before: String, after: String) -> Bool {
+    private static func isRealWord(before: String, after: String, mark: String) -> Bool {
         let next = after.drop { $0.isWhitespace }
         if next.first?.isNumber == true { return true }
         let nextWord = next.prefix { $0.isLetter }.lowercased()
-        if nextWord == "für" || nextWord == "for" || nextWord == "uhr" { return true }
+        if ["für", "for", "uhr", "voor", "uur"].contains(nextWord) { return true }
         // Hat Whisper davor schon ein Satzzeichen gesetzt, war es als Ansage gemeint.
         guard let last = before.last(where: { !$0.isWhitespace }), last.isLetter || last.isNumber else { return false }
         let words = before.split { !$0.isLetter && !$0.isNumber }.suffix(2).map(String.init)
         guard let previous = words.last else { return false }
         if articles.contains(previous.lowercased()) { return true }
+        // „het punt“ ist ein Punkt im Sinne von Sache. Sonst ist „het“ meist „es“: „Hoe gaat het? Goed.“
+        if mark == ".", previous.lowercased() == "het" { return true }
         // Ein kleingeschriebenes Adjektiv nach einem Artikel: „der springende Punkt“, „einen wichtigen Punkt“.
         let isAdjective = previous.first?.isLowercase == true
             && ["e", "en", "er", "es", "em"].contains { previous.hasSuffix($0) }
-        return words.count == 2 && articles.contains(words[0].lowercased()) && isAdjective
+        let article = words.first?.lowercased() ?? ""
+        return words.count == 2 && (articles.contains(article) || article == "het") && isAdjective
     }
 }
 
@@ -237,7 +241,8 @@ struct ParagraphPlanner {
     private static let sentenceMarks: Set<Character> = [".", "!", "?", "。", "！", "？"]
     private static let greetings = ["sehr geehrter", "sehr geehrte", "guten morgen", "guten tag", "guten abend",
                                     "good morning", "hallo", "hello", "hi", "hey", "moin", "servus",
-                                    "liebes", "lieber", "liebe", "dear"]
+                                    "liebes", "lieber", "liebe", "dear",
+                                    "goedemorgen", "goedemiddag", "goedenavond", "hoi", "geachte", "beste", "lieve"]
     /// Eine Grußformel braucht davor nur einen Satz: Auch eine kurze Nachricht bekommt ihren Gruß abgesetzt.
     static let closingSentences = 1
     /// Grußformeln, die immer als Gruß zählen, mit oder ohne Namen dahinter.
@@ -245,16 +250,20 @@ struct ParagraphPlanner {
         "mit freundlichen grüßen", "freundliche grüße", "herzliche grüße", "schöne grüße", "viele grüße",
         "liebe grüße", "beste grüße", "lieben gruß", "herzlichen gruß", "schönen gruß", "besten gruß",
         "viele liebe grüße", "best regards", "kind regards", "best wishes", "warm regards",
+        "met vriendelijke groet", "met vriendelijke groeten", "vriendelijke groeten", "hartelijke groeten",
+        "met hartelijke groet", "hartelijke groet", "lieve groetjes", "lieve groeten",
     ])
     /// Kurze Grüße sind auch gewöhnliche Wörter („LG ist gut.“, „Danke.“). Sie zählen nur, wenn ein Name
     /// das Stück beendet: „Gruß Linus“, „LG, Anna.“
     private static let shortClosings = withSwissSpelling([
         "gruß", "grüße", "lg", "vg", "ciao", "tschüss", "tschüs", "bis bald", "bis dann", "bis später",
         "cheers", "thanks", "danke", "best", "regards",
+        "groet", "groeten", "groetjes", "doei", "tot ziens", "tot snel", "bedankt",
     ])
     /// Diese Anreden sind auch gewöhnliche Wörter („Liebe ist schön, aber …“). Als Anrede zählen sie nur
     /// vor einem großgeschriebenen Namen oder Titel. „Hallo zusammen,“ braucht das nicht.
-    private static let greetingsBeforeName: Set<String> = ["sehr geehrter", "sehr geehrte", "liebes", "lieber", "liebe", "dear"]
+    private static let greetingsBeforeName: Set<String> = ["sehr geehrter", "sehr geehrte", "liebes", "lieber", "liebe", "dear",
+                                                         "geachte", "beste", "lieve"]
 
     /// Ein neuer Absatz beginnt von außen, etwa weil zu zweit der Sprecher wechselt.
     mutating func startParagraph() {
@@ -417,7 +426,8 @@ struct ParagraphPlanner {
     /// Wo das Komma oder Ausrufezeichen nach einer Anrede am Textanfang steht: „Hallo Anna,“, „Liebe Frau Müller,“,
     /// „Hi!“. Zwischen Anrede und Zeichen höchstens vier Wörter.
     private static func greetingEnd(in c: [Character]) -> Int? {
-        guard var p = phrase(greetings, in: c, at: 0) else { return nil }
+        // „Liebe Grüße,“ oder „Beste Grüße,“ ist ein Gruß am Ende, keine Anrede.
+        guard phrase(longClosings, in: c, at: 0) == nil, var p = phrase(greetings, in: c, at: 0) else { return nil }
         if greetingsBeforeName.contains(String(c[..<p]).lowercased()) {
             guard p + 1 < c.count, c[p] == " ", c[p + 1].isUppercase else { return nil }
         }

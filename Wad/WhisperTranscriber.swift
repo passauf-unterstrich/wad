@@ -101,4 +101,17 @@ final class WhisperTranscriber: Transcriber {
         let detected = String(cString: whisper_lang_str(whisper_full_lang_id(context)))
         return Transcription(text: text, language: detected)
     }
+
+    func languageProbabilities(in samples: UnsafeBufferPointer<Float>) -> [String: Float] {
+        guard let context, let base = samples.baseAddress, !samples.isEmpty else { return [:] }
+        let threads = Int32(max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
+        guard whisper_pcm_to_mel(context, base, Int32(samples.count), threads) == 0 else { return [:] }
+        var probabilities = [Float](repeating: 0, count: Int(whisper_lang_max_id()) + 1)
+        guard whisper_lang_auto_detect(context, 0, threads, &probabilities) >= 0 else { return [:] }
+        var result: [String: Float] = [:]
+        for (id, probability) in probabilities.enumerated() where probability > 0 {
+            if let code = whisper_lang_str(Int32(id)) { result[String(cString: code)] = probability }
+        }
+        return result
+    }
 }
