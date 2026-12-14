@@ -53,6 +53,18 @@ final class DictationSession {
     private var trailingSilence = 0
     /// Ab so viel Stille kann ein Absatz kommen.
     private static let paragraphPause = Int(ParagraphPlanner.pause * AudioBuffer.sampleRate)
+    /// Sprachoffen: ein Beispielsatz, der mitten im Satz ins Englische wechselt. Ohne ihn lässt Whisper einen kurzen
+    /// englischen Einschub in einem niederländischen, französischen oder japanischen Satz oft einfach weg, mit ihm
+    /// schreibt es ihn mit. Gemessen: Einsprachiges bleibt damit so, wie es war. Englisch selbst braucht keinen,
+    /// dort bleiben Einschübe ohnehin stehen. Chinesisch und Suaheli bekommen keinen, solange er dort nicht geprüft ist.
+    static let codeSwitchHints: [String: String] = [
+        "de": "Ich hab mit dem Team gesprochen, and they said it's fine, also passt das.",
+        "nl": "Ik heb met het team gesproken, and they said it's fine, dus dat is prima.",
+        "fr": "J'ai parlé avec l'équipe, and they said it's fine, donc c'est bon.",
+        "es": "Hablé con el equipo, and they said it's fine, así que todo bien.",
+        "fi": "Puhuin tiimin kanssa, and they said it's fine, joten kaikki hyvin.",
+        "ja": "チームと話したら、they said it's fine、だから大丈夫です。",
+    ]
     /// Whisper mischt im Chinesischen Kurz- und Langzeichen. Dieser Satz in Kurzzeichen lenkt es auf Kurzzeichen.
     private static let simplifiedChineseHint = "以下是普通话的句子。"
     /// Liegt mehr als das noch offen, kommt die Umwandlung nicht hinterher: Dann wandelt Wad wieder schnell statt
@@ -84,13 +96,15 @@ final class DictationSession {
     /// Der ganze Text des Diktats, Stücke verbunden wie beim Einfügen.
     var fullText: String { texts.reduce("", TextSpacing.join) }
 
-    /// Der Zusammenhang fürs Modell: Vokabeln, bei Chinesisch der Hinweis auf Kurzzeichen, das vorige Stück,
-    /// dieses nur in derselben Sprache. Ein zurückgehaltener Punkt fehlt darin, so schreibt Whisper einen
+    /// Der Zusammenhang fürs Modell: sprachoffen der Beispielsatz mit Sprachwechsel, Vokabeln, bei Chinesisch der
+    /// Hinweis auf Kurzzeichen, das vorige Stück, dieses nur in derselben Sprache. Ein zurückgehaltener Punkt fehlt darin, so schreibt Whisper einen
     /// angefangenen Satz eher weiter.
     private func prompt(for language: String?) -> String? {
         let sameLanguage = textLanguage == nil || textLanguage == language
         let previous = sameLanguage ? texts.last?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-        let parts = [vocabularyHint, language == "zh" ? Self.simplifiedChineseHint : nil, previous].compactMap { $0 }
+        let codeSwitch = detectsLanguage ? language.flatMap { Self.codeSwitchHints[$0] } : nil
+        let parts = [codeSwitch, vocabularyHint, language == "zh" ? Self.simplifiedChineseHint : nil, previous]
+            .compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 

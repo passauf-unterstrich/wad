@@ -425,7 +425,8 @@ final class DictationControllerTests: XCTestCase {
         clock += 16
         release()
         XCTAssertEqual(transcriber.languages, [nil, "de"], "Sprache wird einmal erkannt und beibehalten")
-        XCTAssertEqual(transcriber.prompts, [nil, "Stück 1"], "Vorheriges Stück gibt Zusammenhang")
+        XCTAssertEqual(transcriber.prompts, [nil, DictationSession.codeSwitchHints["de"]! + " Stück 1"],
+                       "Vorheriges Stück gibt Zusammenhang, sprachoffen mit dem Beispiel für Sprachwechsel")
     }
 
     func testLiveChunksCoverTheAudioWithoutGapOrOverlap() {

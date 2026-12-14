@@ -116,7 +116,24 @@ final class LanguageGuessTests: XCTestCase {
         _ = speak(session, seconds: 3)
         _ = speak(session, seconds: 3)
         _ = speak(session, seconds: 3)
-        XCTAssertEqual(transcriber.prompts, [nil, "Stück 1", nil])
+        let german = DictationSession.codeSwitchHints["de"]!
+        XCTAssertEqual(transcriber.prompts, [german, german + " Stück 1", nil])
+    }
+
+    func testCodeSwitchHintOnlyWhenDetecting() {
+        let detecting = FakeTranscriber()
+        detecting.languageScores = [["nl": 0.99]]
+        _ = speak(session(detecting), seconds: 3)
+        XCTAssertEqual(detecting.prompts, [DictationSession.codeSwitchHints["nl"]])
+
+        let fixed = FakeTranscriber()
+        _ = speak(session(fixed, language: "nl"), seconds: 3)
+        XCTAssertEqual(fixed.prompts, [nil])
+
+        let english = FakeTranscriber()
+        english.languageScores = [["en": 0.99]]
+        _ = speak(session(english), seconds: 3)
+        XCTAssertEqual(english.prompts, [nil])
     }
 
     func testFixedLanguageNeverDetects() {
